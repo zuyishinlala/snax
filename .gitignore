@@ -1,0 +1,22 @@
+# Private
+private/
+CLAUDE.local.md
+.claude/settings.local.json
+.env
+.env.*
+
+# Build
+target/
+build/
+dist/
+node_modules/
+*.log
+
+# Editors and OS
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
