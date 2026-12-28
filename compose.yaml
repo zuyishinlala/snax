@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: snax
+      POSTGRES_USER: snax
+      POSTGRES_PASSWORD: local-dev-only
+    ports:
+      - "127.0.0.1::5432"
+    volumes:
+      - snax-db:/var/lib/postgresql
+
+volumes:
+  snax-db:
