@@ -18,6 +18,9 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 
 ## Step 1: The order book
 
-**Written by Claude Code:** the first test in `OrderBookTest` and the method signatures it uses. I write the order book itself and the other tests.
+**Written by Claude Code:** limit orders and partial fills (`Side`, `Order`, `Trade`, `OrderBook`) and all seven tests in `OrderBookTest`. The plan was for me to write these. I asked Claude Code to write them so I could study the code first.
 
-**How it was checked, by Claude Code:** the test failed here because the classes didn't exist yet. It passed against a throwaway version outside the repo, which was then deleted. I wasn't shown that version.
+**How it was checked, by Claude Code:**
+
+- The first test failed before the code existed and passes now. The full build passes.
+- Six deliberately broken copies, such as serving the latest order first or trading at the wrong price, each made the tests fail.
