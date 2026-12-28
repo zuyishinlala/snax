@@ -15,3 +15,9 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - `./mvnw verify` passed against a real PostgreSQL 18 started by Testcontainers.
 - `./mvnw spring-boot:run` started the app and its database with one command.
 - `/actuator/health` answered `UP`, then `DOWN` after the database was stopped.
+
+## Step 1: The order book
+
+**Written by Claude Code:** the first test in `OrderBookTest` and the method signatures it uses. I write the order book itself and the other tests.
+
+**How it was checked, by Claude Code:** the test failed here because the classes didn't exist yet. It passed against a throwaway version outside the repo, which was then deleted. I wasn't shown that version.
