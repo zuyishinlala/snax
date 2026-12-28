@@ -1,0 +1,45 @@
+# SNAX
+
+A stock exchange where bots trade shares of snacks. One Spring Boot app, Java 25, PostgreSQL.
+
+## Commands
+
+Docker must be running for all of these.
+
+| Task | Command |
+| --- | --- |
+| Start the app and its database | `./mvnw spring-boot:run` |
+| Check that it is up | `curl localhost:8080/actuator/health` |
+| Build and run every test | `./mvnw verify` |
+| Run one test class | `./mvnw test -Dtest=HealthCheckTest` |
+| Open a database shell | `docker compose exec postgres psql -U snax` |
+| Stop the database, keep its data | `docker compose stop` |
+
+`spring-boot:run` starts PostgreSQL from `compose.yaml` by itself. Tests ignore that database and start a throwaway one with Testcontainers.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `src/main/java/io/github/zuyishinlala/snax/` | Application code |
+| `src/main/resources/application.properties` | Configuration |
+| `src/test/java/io/github/zuyishinlala/snax/` | Tests |
+| `compose.yaml` | Local PostgreSQL |
+| `.github/workflows/build.yml` | Build and tests on GitHub |
+| `docs/` | AI log, and later the benchmark and failure test results |
+
+## Code style
+
+- Money is never a `double` or `float`.
+- Prefer immutable types. Use records for plain data.
+- Inject dependencies through the constructor.
+- Code that depends on time takes a `Clock`.
+- Test names say what should happen. Random tests print their seed.
+- Tests that need a database use real PostgreSQL, not an in-memory substitute.
+- Comment only where the code would surprise a reader.
+- Keep the PostgreSQL version the same in `compose.yaml` and `TestcontainersConfiguration`.
+
+## Git
+
+- One branch and one pull request per step. Small commits, short literal messages.
+- Never commit secrets or `.env` files.
