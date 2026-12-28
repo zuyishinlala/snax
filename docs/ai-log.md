@@ -55,3 +55,16 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - A test starts the app as its own process, kills it partway through settling 3,000 trades and starts it again. In the runs so far it was killed after 200 trades. Every trade settled exactly once and the books balanced.
 - PostgreSQL refuses a ledger entry that doesn't add up to zero, and refuses to change or delete old ones. Tests cover both.
 - A buyer without the cash gets three more market days, then the trade is cancelled and nothing moves.
+
+## Step 4: Tax lots
+
+**Written by Claude Code:** the lots, both lot methods, the two versions of the report, Flipper, Hoarder and the tests.
+
+**A bug the tests found:** one trade that couldn't be settled stopped every trade after it. Settlement now logs that trade, leaves it pending and carries on.
+
+**How it was checked, by Claude Code:**
+
+- The example from the project plan gives the expected gains: $20 long and $5 short with FIFO, $10 and $10 with HIFO.
+- On 150 random trades over several years, the Java report and the SQL report agreed for every trader and year.
+- Each trader's lots add up to the shares in the ledger. This is now one of the checks at `/api/golden-rules`.
+- Over 500 market days, Flipper only had short-term results and Hoarder only long-term ones.

@@ -28,6 +28,7 @@ Docker must be running for all of these.
 | `src/main/java/io/github/zuyishinlala/snax/exchange/` | Orders: API, service and SQL |
 | `src/main/java/io/github/zuyishinlala/snax/ledger/` | Accounts and double-entry bookkeeping |
 | `src/main/java/io/github/zuyishinlala/snax/settlement/` | Next-day settlement and the market day schedule |
+| `src/main/java/io/github/zuyishinlala/snax/tax/` | Tax lots and the year-end report |
 | `src/main/java/io/github/zuyishinlala/snax/market/` | The market clock |
 | `src/main/java/io/github/zuyishinlala/snax/rules/` | SQL checks for the golden rules, also at `/api/golden-rules` |
 | `src/main/java/io/github/zuyishinlala/snax/bots/` | The bots. They only use the public API. |
