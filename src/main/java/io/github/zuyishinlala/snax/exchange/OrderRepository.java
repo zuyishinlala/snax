@@ -1,5 +1,6 @@
 package io.github.zuyishinlala.snax.exchange;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -85,16 +86,18 @@ class OrderRepository {
 				""").param("id", orderId).query(OrderView.Fill.class).list();
 	}
 
-	void recordTrade(Snack snack, Trade trade) {
+	void recordTrade(Snack snack, Trade trade, LocalDate today) {
 		jdbc.sql("""
-				insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity)
-				values (:snack, :buy, :sell, :price, :quantity)
+				insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity, trade_day, settles_on)
+				values (:snack, :buy, :sell, :price, :quantity, :today, :tomorrow)
 				""")
 			.param("snack", snack.name())
 			.param("buy", trade.buyOrderId())
 			.param("sell", trade.sellOrderId())
 			.param("price", trade.priceInCents())
 			.param("quantity", trade.quantity())
+			.param("today", today)
+			.param("tomorrow", today.plusDays(1))
 			.update();
 		jdbc.sql("""
 				update orders

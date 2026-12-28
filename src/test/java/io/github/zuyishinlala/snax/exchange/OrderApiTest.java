@@ -33,7 +33,7 @@ class OrderApiTest extends IntegrationTest {
 		assertThat(buy.remaining()).isEqualTo(7);
 		assertThat(buy.fills()).extracting(OrderView.Fill::priceInCents).containsExactly(205L);
 		assertThat(exchange.get("ana", sell.order().get().id()).status()).isEqualTo(OrderStatus.FILLED);
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	@Test
@@ -53,7 +53,7 @@ class OrderApiTest extends IntegrationTest {
 
 		assertThat(buy.status()).isEqualTo(OrderStatus.CANCELLED);
 		assertThat(buy.remaining()).isEqualTo(3);
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	@Test
@@ -148,7 +148,7 @@ class OrderApiTest extends IntegrationTest {
 
 		OrderView buy = client.place("cy", "b2", OrderRequest.limit(Snack.BOBA, Side.BUY, 210, 4)).order().orElseThrow();
 		assertThat(buy.fills()).extracting(OrderView.Fill::quantity).containsExactly(3L, 1L);
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	@Test
@@ -170,7 +170,7 @@ class OrderApiTest extends IntegrationTest {
 		Reply retry = client.place("ben", "b1", buy);
 		assertThat(retry.status()).isEqualTo(201);
 		assertThat(retry.order().orElseThrow().fills()).hasSize(2);
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	@Test
@@ -204,7 +204,7 @@ class OrderApiTest extends IntegrationTest {
 
 		assertThat(count("orders")).isEqualTo(1_200);
 		assertThat(count("trades")).isPositive();
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	private static <T> List<T> inParallel(List<Callable<T>> work) throws Exception {

@@ -2,6 +2,9 @@ package io.github.zuyishinlala.snax;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,16 +15,28 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import io.github.zuyishinlala.snax.bots.ExchangeClient;
 import io.github.zuyishinlala.snax.exchange.Exchange;
+import io.github.zuyishinlala.snax.ledger.Ledger;
+import io.github.zuyishinlala.snax.rules.GoldenRules;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "snax.market.running=false")
 public abstract class IntegrationTest {
+
+	protected static final LocalDate FIRST_DAY = LocalDate.of(2026, 1, 1);
+
+	private static final List<String> ASSETS = List.of("CASH", "BOBA", "TACO", "RAMEN", "MOCHI", "NACHO", "FRIES");
 
 	@Autowired
 	protected JdbcClient jdbc;
 
 	@Autowired
 	protected Exchange exchange;
+
+	@Autowired
+	protected Ledger ledger;
+
+	@Autowired
+	protected GoldenRules rules;
 
 	protected ExchangeClient client;
 
@@ -31,8 +46,12 @@ public abstract class IntegrationTest {
 	void startEmpty(@LocalServerPort int port) {
 		url = "http://localhost:" + port;
 		client = new ExchangeClient(url);
-		jdbc.sql("truncate orders, trades restart identity cascade").update();
-		jdbc.sql("insert into traders (name) values ('ana'), ('ben'), ('cy') on conflict do nothing").update();
+		jdbc.sql("truncate traders restart identity cascade").update();
+		jdbc.sql("insert into accounts (asset) select unnest(array[:assets])").param("assets", ASSETS).update();
+		jdbc.sql("update market_day set today = :day").param("day", FIRST_DAY).update();
+		for (String trader : List.of("ana", "ben", "cy", "double-dipper", "picky-eater", "butterfingers")) {
+			open(trader, 1_000_000, 1_000);
+		}
 		exchange.reloadBooks();
 	}
 
@@ -40,20 +59,13 @@ public abstract class IntegrationTest {
 		return jdbc.sql("select count(*) from " + fromAndWhere).query(Long.class).single();
 	}
 
-	protected void assertOrdersAndTradesAgree() {
-		assertThat(count("""
-				orders o
-				where o.quantity - o.remaining <> (
-				    select coalesce(sum(t.quantity), 0) from trades t where o.id in (t.buy_order_id, t.sell_order_id))
-				""")).as("orders whose fills don't add up").isZero();
-		assertThat(count("""
-				trades t
-				join orders buy on buy.id = t.buy_order_id
-				join orders sell on sell.id = t.sell_order_id
-				where t.price_in_cents > buy.limit_price_in_cents or t.price_in_cents < sell.limit_price_in_cents
-				   or buy.side <> 'BUY' or sell.side <> 'SELL' or buy.snack <> t.snack or sell.snack <> t.snack
-				""")).as("trades that break a limit").isZero();
-		assertThat(count("orders where type = 'MARKET' and status = 'OPEN'")).as("waiting market orders").isZero();
+	protected void open(String trader, long cashInCents, long sharesOfEachSnack) {
+		jdbc.sql("insert into traders (name) values (:name)").param("name", trader).update();
+		ledger.openAccounts(trader, cashInCents, sharesOfEachSnack);
+	}
+
+	protected void assertGoldenRulesHold() {
+		assertThat(rules.violations()).isEmpty();
 	}
 
 }

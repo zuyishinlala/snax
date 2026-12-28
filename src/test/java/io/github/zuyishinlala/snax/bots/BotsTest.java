@@ -22,7 +22,7 @@ class BotsTest extends IntegrationTest {
 		}
 
 		assertThat(count("orders")).isEqualTo(1_000);
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	@Test
@@ -35,7 +35,7 @@ class BotsTest extends IntegrationTest {
 
 		assertThat(count("orders")).isEqualTo(300);
 		assertThat(count("orders where status = 'CANCELLED'")).isGreaterThan(200);
-		assertOrdersAndTradesAgree();
+		assertGoldenRulesHold();
 	}
 
 	static List<String> brokenOrders() {
