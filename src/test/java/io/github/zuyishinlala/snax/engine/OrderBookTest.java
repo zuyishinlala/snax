@@ -1,6 +1,7 @@
 package io.github.zuyishinlala.snax.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,72 @@ class OrderBookTest {
 				new Trade(d.id(), b.id(), 210, 2));
 
 		assertThat(book.remainingQuantity(b.id())).isEqualTo(3);
+	}
+
+	@Test
+	void sellerGetsTheHighestBidFirstThenTheEarliest() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.BUY, 200, 5));
+		book.place(new Order(2, Side.BUY, 200, 5));
+		book.place(new Order(3, Side.BUY, 210, 5));
+
+		assertThat(book.place(new Order(4, Side.SELL, 200, 12))).containsExactly(
+				new Trade(3, 4, 210, 5),
+				new Trade(1, 4, 200, 5),
+				new Trade(2, 4, 200, 2));
+		assertThat(book.remainingQuantity(2)).isEqualTo(3);
+	}
+
+	@Test
+	void ordersWaitWhenTheirPricesDoNotMeet() {
+		OrderBook book = new OrderBook();
+
+		assertThat(book.place(new Order(1, Side.SELL, 210, 5))).isEmpty();
+		assertThat(book.place(new Order(2, Side.BUY, 209, 5))).isEmpty();
+
+		assertThat(book.remainingQuantity(1)).isEqualTo(5);
+		assertThat(book.remainingQuantity(2)).isEqualTo(5);
+	}
+
+	@Test
+	void unfilledPartOfANewOrderWaitsForTheNextSeller() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 205, 5));
+
+		assertThat(book.place(new Order(2, Side.BUY, 210, 12))).containsExactly(new Trade(2, 1, 205, 5));
+		assertThat(book.remainingQuantity(1)).isZero();
+		assertThat(book.remainingQuantity(2)).isEqualTo(7);
+
+		assertThat(book.place(new Order(3, Side.SELL, 200, 7))).containsExactly(new Trade(2, 3, 210, 7));
+		assertThat(book.remainingQuantity(2)).isZero();
+	}
+
+	@Test
+	void partlyFilledOrderKeepsItsPlaceInLine() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 210, 5));
+		book.place(new Order(2, Side.SELL, 210, 5));
+		book.place(new Order(3, Side.BUY, 210, 2));
+
+		assertThat(book.place(new Order(4, Side.BUY, 210, 4))).containsExactly(
+				new Trade(4, 1, 210, 3),
+				new Trade(4, 2, 210, 1));
+	}
+
+	@Test
+	void rejectsAnOrderThatIsAlreadyWaiting() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 210, 5));
+
+		assertThatIllegalArgumentException().isThrownBy(() -> book.place(new Order(1, Side.SELL, 210, 5)));
+		assertThat(book.remainingQuantity(1)).isEqualTo(5);
+	}
+
+	@Test
+	void rejectsPricesAndQuantitiesThatAreNotPositive() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new Order(1, Side.BUY, 0, 5));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Order(1, Side.BUY, 210, 0));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Order(1, Side.BUY, 210, -5));
 	}
 
 }
