@@ -12,6 +12,7 @@ Docker must be running for all of these.
 | Start it with the bots trading | `./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true` |
 | Check that it is up | `curl localhost:8080/actuator/health` |
 | Build and run every test | `./mvnw verify` |
+| The same, faster, in two processes | `./mvnw verify -DforkCount=2` |
 | Run one test class | `./mvnw test -Dtest=HealthCheckTest` |
 | Open a database shell | `docker compose exec postgres psql -U snax` |
 | Stop the database, keep its data | `docker compose stop` |
@@ -25,6 +26,10 @@ Docker must be running for all of these.
 | `src/main/java/io/github/zuyishinlala/snax/` | Application code |
 | `src/main/java/io/github/zuyishinlala/snax/engine/` | Order books and matching. Plain Java, no Spring. |
 | `src/main/java/io/github/zuyishinlala/snax/exchange/` | Orders: API, service and SQL |
+| `src/main/java/io/github/zuyishinlala/snax/ledger/` | Accounts and double-entry bookkeeping |
+| `src/main/java/io/github/zuyishinlala/snax/settlement/` | Next-day settlement and the market day schedule |
+| `src/main/java/io/github/zuyishinlala/snax/market/` | The market clock |
+| `src/main/java/io/github/zuyishinlala/snax/rules/` | SQL checks for the golden rules, also at `/api/golden-rules` |
 | `src/main/java/io/github/zuyishinlala/snax/bots/` | The bots. They only use the public API. |
 | `src/main/resources/db/migration/` | Database tables. Never edit a migration that is already on `main`; add a new one. |
 | `src/main/resources/application.properties` | Configuration |
@@ -35,10 +40,10 @@ Docker must be running for all of these.
 
 ## Code style
 
-- Money is never a `double` or `float`.
+- Money is a whole number of cents in a `long`, never a `double` or `float`.
 - Prefer immutable types. Use records for plain data.
 - Inject dependencies through the constructor.
-- Code that depends on time takes a `Clock`.
+- Trading dates come from `MarketClock`, never from the computer's clock. Other code that depends on time takes a `Clock`.
 - Test names say what should happen. Random tests print their seed. Replay one with `-Dsnax.seed=<seed>`.
 - Tests that need a database use real PostgreSQL, not an in-memory substitute.
 - Comment only where the code would surprise a reader.
