@@ -18,9 +18,13 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 
 ## Step 1: The order book
 
-**Written by Claude Code:** limit orders and partial fills (`Side`, `Order`, `Trade`, `OrderBook`) and all seven tests in `OrderBookTest`. The plan was for me to write these. I asked Claude Code to write them so I could study the code first.
+**Written by Claude Code:** all of it, including the tests and the benchmark. The plan was for me to write the order book. I asked Claude Code to write it, first so I could study it, and then to carry on through the later steps.
+
+**Changed along the way:** each price first kept its orders in an `ArrayDeque`. Cancelling from the middle of one means searching the whole line, so it became a `LinkedHashSet`, which keeps the order of arrival and removes any order directly.
 
 **How it was checked, by Claude Code:**
 
-- The first test failed before the code existed and passes now. The full build passes.
-- Six deliberately broken copies, such as serving the latest order first or trading at the wrong price, each made the tests fail.
+- Six deliberately broken copies of the first version, such as serving the latest order first or trading at the wrong price, each made the tests fail.
+- 20,000 random orders gave the same trades as a second, much simpler order book.
+- 10,000 random orders from 8 threads kept the golden rules on both engines. With the lock taken out, the same test failed.
+- The benchmark numbers are in [benchmarks.md](benchmarks.md).
