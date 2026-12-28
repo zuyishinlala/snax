@@ -93,4 +93,61 @@ class OrderBookTest {
 		assertThatIllegalArgumentException().isThrownBy(() -> new Order(1, Side.BUY, 210, -5));
 	}
 
+	@Test
+	void marketOrderTakesTheBestPricesAndDropsWhatItCannotFill() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 900, 5));
+		book.place(new Order(2, Side.SELL, 205, 5));
+
+		assertThat(book.place(new MarketOrder(3, Side.BUY, 12))).containsExactly(
+				new Trade(3, 2, 205, 5),
+				new Trade(3, 1, 900, 5));
+		assertThat(book.remainingQuantity(3)).isZero();
+		assertThat(book.bestPrice(Side.BUY)).isEmpty();
+	}
+
+	@Test
+	void marketSellTakesTheHighestBidFirst() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.BUY, 1, 5));
+		book.place(new Order(2, Side.BUY, 205, 5));
+
+		assertThat(book.place(new MarketOrder(3, Side.SELL, 6))).containsExactly(
+				new Trade(2, 3, 205, 5),
+				new Trade(1, 3, 1, 1));
+	}
+
+	@Test
+	void cancelledOrderNeverTrades() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 210, 5));
+		book.place(new Order(2, Side.SELL, 210, 5));
+
+		assertThat(book.cancel(1)).isTrue();
+
+		assertThat(book.remainingQuantity(1)).isZero();
+		assertThat(book.place(new Order(3, Side.BUY, 210, 5))).containsExactly(new Trade(3, 2, 210, 5));
+	}
+
+	@Test
+	void cancellingTheLastOrderAtAPriceRemovesThatPrice() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 205, 5));
+		book.place(new Order(2, Side.SELL, 210, 5));
+
+		book.cancel(1);
+
+		assertThat(book.bestPrice(Side.SELL)).hasValue(210);
+	}
+
+	@Test
+	void cannotCancelAnOrderThatFilledOrNeverExisted() {
+		OrderBook book = new OrderBook();
+		book.place(new Order(1, Side.SELL, 210, 5));
+		book.place(new Order(2, Side.BUY, 210, 5));
+
+		assertThat(book.cancel(1)).isFalse();
+		assertThat(book.cancel(99)).isFalse();
+	}
+
 }
