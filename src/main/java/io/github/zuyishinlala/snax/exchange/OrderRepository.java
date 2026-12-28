@@ -1,0 +1,126 @@
+package io.github.zuyishinlala.snax.exchange;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import io.github.zuyishinlala.snax.engine.Side;
+import io.github.zuyishinlala.snax.engine.Snack;
+import io.github.zuyishinlala.snax.engine.Trade;
+
+@Repository
+class OrderRepository {
+
+	private static final String SELECT_ORDER = """
+			select o.id, t.name as trader, o.snack, o.side, o.type, o.limit_price_in_cents, o.quantity, o.remaining,
+			       o.status
+			from orders o join traders t on t.id = o.trader_id
+			""";
+
+	private final JdbcClient jdbc;
+
+	OrderRepository(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	Optional<Long> findTraderId(String name) {
+		return jdbc.sql("select id from traders where name = :name").param("name", name).query(Long.class).optional();
+	}
+
+	/** Returns nothing if this trader already used the request id. */
+	Optional<Long> insert(long traderId, String requestId, OrderRequest request) {
+		return jdbc.sql("""
+				insert into orders (trader_id, request_id, snack, side, type, limit_price_in_cents, quantity, remaining,
+				                    status)
+				values (:traderId, :requestId, :snack, :side, :type, :limitPrice, :quantity, :quantity, 'OPEN')
+				on conflict (trader_id, request_id) do nothing
+				returning id
+				""")
+			.param("traderId", traderId)
+			.param("requestId", requestId)
+			.param("snack", request.snack().name())
+			.param("side", request.side().name())
+			.param("type", request.type().name())
+			.param("limitPrice", request.limitPriceInCents())
+			.param("quantity", request.quantity())
+			.query(Long.class)
+			.optional();
+	}
+
+	OrderRow get(long orderId) {
+		return jdbc.sql(SELECT_ORDER + "where o.id = :id").param("id", orderId).query(OrderRow.class).single();
+	}
+
+	OrderRow getByRequestId(long traderId, String requestId) {
+		return jdbc.sql(SELECT_ORDER + "where o.trader_id = :traderId and o.request_id = :requestId")
+			.param("traderId", traderId)
+			.param("requestId", requestId)
+			.query(OrderRow.class)
+			.single();
+	}
+
+	Optional<OrderRow> find(String trader, long orderId) {
+		return jdbc.sql(SELECT_ORDER + "where o.id = :id and t.name = :trader")
+			.param("id", orderId)
+			.param("trader", trader)
+			.query(OrderRow.class)
+			.optional();
+	}
+
+	List<OrderRow> findOpen(Snack snack) {
+		return jdbc.sql(SELECT_ORDER + "where o.snack = :snack and o.status = 'OPEN' order by o.id")
+			.param("snack", snack.name())
+			.query(OrderRow.class)
+			.list();
+	}
+
+	List<OrderView.Fill> findFills(long orderId) {
+		return jdbc.sql("""
+				select id as trade_id, price_in_cents, quantity
+				from trades
+				where buy_order_id = :id or sell_order_id = :id
+				order by id
+				""").param("id", orderId).query(OrderView.Fill.class).list();
+	}
+
+	void recordTrade(Snack snack, Trade trade) {
+		jdbc.sql("""
+				insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity)
+				values (:snack, :buy, :sell, :price, :quantity)
+				""")
+			.param("snack", snack.name())
+			.param("buy", trade.buyOrderId())
+			.param("sell", trade.sellOrderId())
+			.param("price", trade.priceInCents())
+			.param("quantity", trade.quantity())
+			.update();
+		jdbc.sql("""
+				update orders
+				set remaining = remaining - :quantity,
+				    status    = case when remaining = :quantity then 'FILLED' else status end
+				where id in (:buy, :sell)
+				""")
+			.param("quantity", trade.quantity())
+			.param("buy", trade.buyOrderId())
+			.param("sell", trade.sellOrderId())
+			.update();
+	}
+
+	void cancel(long orderId) {
+		jdbc.sql("update orders set status = 'CANCELLED' where id = :id and status = 'OPEN'")
+			.param("id", orderId)
+			.update();
+	}
+
+	record OrderRow(long id, String trader, Snack snack, Side side, OrderType type, Long limitPriceInCents,
+			long quantity, long remaining, OrderStatus status) {
+
+		boolean asksForTheSameAs(OrderRequest request) {
+			return new OrderRequest(snack, side, type, limitPriceInCents, quantity).equals(request);
+		}
+
+	}
+
+}
