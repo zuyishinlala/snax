@@ -35,7 +35,8 @@ class BotRunner {
 
 	@EventListener(ApplicationReadyEvent.class)
 	void start() {
-		List.of(new DoubleDipper(new Random()), new PickyEater(new Random()), new Butterfingers(new Random()))
+		List.of(new DoubleDipper(new Random()), new PickyEater(new Random()), new Butterfingers(new Random()),
+				new Flipper(new Random()), new Hoarder(new Random()))
 			.forEach(bot -> threads.submit(() -> keepActing(bot)));
 	}
 

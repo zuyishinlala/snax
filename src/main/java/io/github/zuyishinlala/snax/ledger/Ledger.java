@@ -36,8 +36,9 @@ public class Ledger {
 		this.clock = clock;
 	}
 
+	/** Returns the trader's id. */
 	@Transactional
-	public void openAccounts(String trader, long cashInCents, long sharesOfEachSnack) {
+	public long openAccounts(String trader, long cashInCents, long sharesOfEachSnack) {
 		long traderId = jdbc.sql("select id from traders where name = :name")
 			.param("name", trader)
 			.query(Long.class)
@@ -47,6 +48,7 @@ public class Ledger {
 		for (Snack snack : Snack.values()) {
 			open(entryId, traderId, snack.name(), sharesOfEachSnack);
 		}
+		return traderId;
 	}
 
 	private void open(long entryId, long traderId, String asset, long amount) {

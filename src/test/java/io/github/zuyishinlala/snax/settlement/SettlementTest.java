@@ -72,24 +72,33 @@ class SettlementTest extends IntegrationTest {
 
 	@Test
 	void sellerWithoutTheSharesSettlesOnceTheyArrive() {
-		open("empty", 0, 0);
+		open("empty", 1_000_000, 0);
 		trade("empty", "ben", 205, 5);
 		nextDay();
 		assertThat(count("trades where settlement = 'PENDING'")).isEqualTo(1);
 
-		jdbc.sql("""
-				with entry as (insert into ledger_entries (market_day, description)
-				               values (current_date, 'Gift of 5 BOBA') returning id)
-				insert into postings (entry_id, account_id, amount)
-				select entry.id, a.id, case when t.name = 'empty' then 5 else -5 end
-				from entry, accounts a join traders t on t.id = a.trader_id
-				where a.asset = 'BOBA' and t.name in ('empty', 'cy')
-				""").update();
+		trade("ana", "empty", 200, 5);
+		nextDay();
 		nextDay();
 
-		assertThat(count("trades where settlement = 'SETTLED'")).isEqualTo(1);
-		assertThat(ledger.balances("empty")).containsEntry("CASH", 1_025L).containsEntry("BOBA", 0L);
+		assertThat(count("trades where settlement = 'SETTLED'")).isEqualTo(2);
+		assertThat(ledger.balances("empty")).containsEntry("CASH", 1_000_025L).containsEntry("BOBA", 0L);
 		assertGoldenRulesHold();
+	}
+
+	@Test
+	void oneTradeThatCannotBeSettledDoesNotHoldUpTheOthers() {
+		trade("ana", "ben", 205, 5);
+		trade("cy", "ben", 205, 5);
+		jdbc.sql("""
+				update tax_lots set remaining = 0
+				where snack = 'BOBA' and trader_id = (select id from traders where name = 'ana')
+				""").update();
+
+		nextDay();
+
+		assertThat(ledger.balances("ana")).containsEntry("BOBA", 1_000L);
+		assertThat(ledger.balances("cy")).containsEntry("BOBA", 995L);
 	}
 
 	@Test
