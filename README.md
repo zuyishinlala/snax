@@ -10,7 +10,7 @@ You need Java 25 and Docker.
 ./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true
 ```
 
-This starts PostgreSQL, Kafka, the exchange and five bots. A market day lasts ten seconds. Then try:
+This starts PostgreSQL, Kafka, the exchange and six bots. A market day lasts ten seconds. Then try:
 
 ```bash
 curl localhost:8080/api/golden-rules
@@ -37,6 +37,7 @@ flowchart LR
     Lots --> DB
     DB -->|open orders after a restart| Book
     Rules[Golden rule checks] --> DB
+    API --> Breaker[Circuit breaker] --> Prices[Price service]
 ```
 
 An order is matched in memory and saved in one transaction while its snack's lock is held. If saving fails, that order book is thrown away and rebuilt from the database.
@@ -62,6 +63,11 @@ The tests check these after random orders from many threads, after a database fa
 | Butterfingers | Sends broken orders | Input validation |
 | Flipper | Buys, then sells two days later | Short-term gains |
 | Hoarder | Holds for more than a year | Long-term gains |
+| Midnight Snacker | Goes quiet, then sends 500 orders at once | Load |
+
+## Food Fight
+
+`scripts/food-fight.sh` breaks things for five minutes while the bots trade: it kills the exchange, freezes PostgreSQL and Kafka, and makes the price service slow. In the last full run it broke 18 things and killed the exchange 9 times during 50,911 orders. Every golden rule held, and no order that a bot was told about went missing. [Results, and what it found](docs/food-fight.md).
 
 ## Tax lots
 
@@ -82,7 +88,7 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 ## What I'd do differently
 
 - **One copy of the app only.** The order books live in memory, so a second copy would match against different books.
-- **Balances get slower with age.** Each one adds up every posting on the account. A closing balance per day would fix that.
+- **Balances get slower with age.** Each one adds up every posting on the account, so settlement fell behind during the Food Fight. A closing balance per day would fix that.
 - **Kafka is more than this app needs.** One app with one database could do the same work from a table. It's here because I wanted to handle repeated and late messages properly.
 - **Traders can trade with themselves.** Real exchanges block that.
 

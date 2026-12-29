@@ -15,6 +15,7 @@ Docker must be running for all of these.
 | The same, faster, in two processes | `./mvnw verify -DforkCount=2` |
 | Run one test class | `./mvnw test -Dtest=HealthCheckTest` |
 | Open a database shell | `docker compose exec postgres psql -U snax` |
+| Five minutes of breaking things, then check every rule | `scripts/food-fight.sh` |
 | Stop the database and Kafka, keep their data | `docker compose stop` |
 
 `spring-boot:run` starts PostgreSQL and Kafka from `compose.yaml` by itself. Tests ignore those and start throwaway ones with Testcontainers.
@@ -32,13 +33,15 @@ Docker must be running for all of these.
 | `src/main/java/io/github/zuyishinlala/snax/tax/` | Tax lots and the year-end report |
 | `src/main/java/io/github/zuyishinlala/snax/market/` | The market clock |
 | `src/main/java/io/github/zuyishinlala/snax/rules/` | SQL checks for the golden rules, also at `/api/golden-rules` |
+| `src/main/java/io/github/zuyishinlala/snax/prices/` | The outside price service and the circuit breaker around it |
 | `src/main/java/io/github/zuyishinlala/snax/bots/` | The bots. They only use the public API. |
 | `src/main/resources/db/migration/` | Database tables. Never edit a migration that is already on `main`; add a new one. |
 | `src/main/resources/application.properties` | Configuration |
 | `src/test/java/io/github/zuyishinlala/snax/` | Tests |
 | `compose.yaml` | Local PostgreSQL and Kafka |
 | `.github/workflows/build.yml` | Build and tests on GitHub |
-| `docs/` | AI log, benchmarks, database notes, and later the failure test results |
+| `scripts/food-fight.sh` | Breaks things on purpose, using its own containers |
+| `docs/` | AI log, benchmarks, database notes and Food Fight results |
 
 ## Code style
 
