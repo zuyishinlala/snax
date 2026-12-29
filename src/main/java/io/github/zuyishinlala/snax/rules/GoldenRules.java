@@ -36,14 +36,21 @@ public class GoldenRules {
 				left join ledger_entries e on e.trade_id = t.id
 				where coalesce(s.status = 'SETTLED', false) <> (e.id is not null)
 				""");
-		VIOLATIONS.put("Trades settled for the wrong amounts", """
+		VIOLATIONS.put("Trades settled for the wrong amounts or accounts", """
 				select count(*) from trades t
+				join orders buy on buy.id = t.buy_order_id
+				join orders sell on sell.id = t.sell_order_id
 				join ledger_entries e on e.trade_id = t.id
-				where (select array_agg(p.amount order by p.amount) from postings p where p.entry_id = e.id)
+				where (select array_agg((a.trader_id, a.asset, p.amount)::text
+				                        order by (a.trader_id, a.asset, p.amount)::text)
+				       from postings p join accounts a on a.id = p.account_id
+				       where p.entry_id = e.id)
 				      is distinct from
-				      (select array_agg(amount order by amount)
-				       from unnest(array[-t.price_in_cents * t.quantity, t.price_in_cents * t.quantity,
-				                         -t.quantity, t.quantity]) amount)
+				      (select array_agg((trader_id, asset, amount)::text order by (trader_id, asset, amount)::text)
+				       from (values (buy.trader_id, 'CASH', -t.price_in_cents * t.quantity),
+				                    (sell.trader_id, 'CASH', t.price_in_cents * t.quantity),
+				                    (sell.trader_id, t.snack, -t.quantity),
+				                    (buy.trader_id, t.snack, t.quantity)) should_be (trader_id, asset, amount))
 				""");
 		VIOLATIONS.put("Tax lots that don't add up to the shares owned", """
 				select count(*) from (
