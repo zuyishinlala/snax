@@ -1,4 +1,22 @@
 services:
+  # Everything in one go: docker compose --profile demo up --build
+  app:
+    build: .
+    profiles: [demo]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/snax
+      SPRING_DATASOURCE_USERNAME: snax
+      SPRING_DATASOURCE_PASSWORD: local-dev-only
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SNAX_BOTS_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+
   postgres:
     image: postgres:18
     environment:
@@ -9,6 +27,10 @@ services:
       - "127.0.0.1::5432"
     volumes:
       - snax-db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -h localhost -U snax
+      interval: 2s
+      retries: 30
 
   kafka:
     image: apache/kafka:4.4.0
@@ -17,9 +39,9 @@ services:
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${SNAX_KAFKA_PORT:-9092}
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INSIDE://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${SNAX_KAFKA_PORT:-9092},INSIDE://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
