@@ -9,6 +9,7 @@ Docker must be running for all of these.
 | Task | Command |
 | --- | --- |
 | Start the app and its database | `./mvnw spring-boot:run` |
+| Start it with the bots trading | `./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true` |
 | Check that it is up | `curl localhost:8080/actuator/health` |
 | Build and run every test | `./mvnw verify` |
 | Run one test class | `./mvnw test -Dtest=HealthCheckTest` |
@@ -23,11 +24,14 @@ Docker must be running for all of these.
 | --- | --- |
 | `src/main/java/io/github/zuyishinlala/snax/` | Application code |
 | `src/main/java/io/github/zuyishinlala/snax/engine/` | Order books and matching. Plain Java, no Spring. |
+| `src/main/java/io/github/zuyishinlala/snax/exchange/` | Orders: API, service and SQL |
+| `src/main/java/io/github/zuyishinlala/snax/bots/` | The bots. They only use the public API. |
+| `src/main/resources/db/migration/` | Database tables. Never edit a migration that is already on `main`; add a new one. |
 | `src/main/resources/application.properties` | Configuration |
 | `src/test/java/io/github/zuyishinlala/snax/` | Tests |
 | `compose.yaml` | Local PostgreSQL |
 | `.github/workflows/build.yml` | Build and tests on GitHub |
-| `docs/` | AI log, benchmarks, and later the failure test results |
+| `docs/` | AI log, benchmarks, database notes, and later the failure test results |
 
 ## Code style
 

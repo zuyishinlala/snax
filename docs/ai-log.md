@@ -28,3 +28,18 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - 20,000 random orders gave the same trades as a second, much simpler order book.
 - 10,000 random orders from 8 threads kept the golden rules on both engines. With the lock taken out, the same test failed.
 - The benchmark numbers are in [benchmarks.md](benchmarks.md).
+
+## Step 2: The API and database
+
+**Written by Claude Code:** the tables, the API, the three bots and the tests.
+
+**A bug the tests found:** Butterfingers sent `"snack": 0` and the app accepted it as BOBA, because the JSON library reads a number as a position in the list. Numbers are now refused there.
+
+**A choice worth knowing:** the database transaction runs inside the order book's lock. The usual `@Transactional` on the outside would release the lock before the commit, and the next order could trade with one the database doesn't have yet.
+
+**How it was checked, by Claude Code:**
+
+- Double Dipper sent 1,000 orders twice each, and exactly 1,000 orders exist.
+- 16 copies of one request sent together created one order.
+- A database failure in the middle of a two-trade order left nothing behind, and sending it again worked.
+- `EXPLAIN` results for the index are in [database.md](database.md).

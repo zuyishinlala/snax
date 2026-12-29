@@ -50,6 +50,12 @@ public class OrderBook {
 		return true;
 	}
 
+	public void clear() {
+		buyers.clear();
+		sellers.clear();
+		waitingById.clear();
+	}
+
 	public long remainingQuantity(long orderId) {
 		WaitingOrder waiting = waitingById.get(orderId);
 		return waiting == null ? 0 : waiting.remaining;
