@@ -22,11 +22,12 @@ Docker must be running for all of these.
 | Path | What it holds |
 | --- | --- |
 | `src/main/java/io/github/zuyishinlala/snax/` | Application code |
+| `src/main/java/io/github/zuyishinlala/snax/engine/` | Order books and matching. Plain Java, no Spring. |
 | `src/main/resources/application.properties` | Configuration |
 | `src/test/java/io/github/zuyishinlala/snax/` | Tests |
 | `compose.yaml` | Local PostgreSQL |
 | `.github/workflows/build.yml` | Build and tests on GitHub |
-| `docs/` | AI log, and later the benchmark and failure test results |
+| `docs/` | AI log, benchmarks, and later the failure test results |
 
 ## Code style
 
@@ -34,7 +35,7 @@ Docker must be running for all of these.
 - Prefer immutable types. Use records for plain data.
 - Inject dependencies through the constructor.
 - Code that depends on time takes a `Clock`.
-- Test names say what should happen. Random tests print their seed.
+- Test names say what should happen. Random tests print their seed. Replay one with `-Dsnax.seed=<seed>`.
 - Tests that need a database use real PostgreSQL, not an in-memory substitute.
 - Comment only where the code would surprise a reader.
 - Keep the PostgreSQL version the same in `compose.yaml` and `TestcontainersConfiguration`.
