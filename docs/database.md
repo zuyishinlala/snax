@@ -40,3 +40,16 @@ Ben buys 5 BOBA from Ana at $2.05. One entry, four postings, zero for each asset
 | **Total** | **0** | **0** |
 
 There is no balance column. A balance is the sum of an account's postings, so it can always be traced back to the entries that made it, and there is no second copy to fall out of step.
+
+## The outbox
+
+A trade has to be saved in PostgreSQL and sent to Kafka, and a crash can land between the two. So the message is saved first, in the `outbox` table, in the same transaction as the trade. A separate job sends waiting messages in order and marks them as sent.
+
+If the app dies after sending and before marking, the message goes out again. Two primary keys make that harmless:
+
+| Table | One row for | What a repeated message does |
+| --- | --- | --- |
+| `settlements` | Each trade settlement has heard about | Nothing, the trade is already there |
+| `trades_in_lots` | Each trade that is already in the tax lots | Nothing, the trade is already there |
+
+`outbox_unsent` is an index on unsent messages only, so finding them stays quick as the sent ones pile up.

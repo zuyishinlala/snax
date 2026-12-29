@@ -8,16 +8,16 @@ Docker must be running for all of these.
 
 | Task | Command |
 | --- | --- |
-| Start the app and its database | `./mvnw spring-boot:run` |
+| Start the app, its database and Kafka | `./mvnw spring-boot:run` |
 | Start it with the bots trading | `./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true` |
 | Check that it is up | `curl localhost:8080/actuator/health` |
 | Build and run every test | `./mvnw verify` |
 | The same, faster, in two processes | `./mvnw verify -DforkCount=2` |
 | Run one test class | `./mvnw test -Dtest=HealthCheckTest` |
 | Open a database shell | `docker compose exec postgres psql -U snax` |
-| Stop the database, keep its data | `docker compose stop` |
+| Stop the database and Kafka, keep their data | `docker compose stop` |
 
-`spring-boot:run` starts PostgreSQL from `compose.yaml` by itself. Tests ignore that database and start a throwaway one with Testcontainers.
+`spring-boot:run` starts PostgreSQL and Kafka from `compose.yaml` by itself. Tests ignore those and start throwaway ones with Testcontainers.
 
 ## Layout
 
@@ -26,6 +26,7 @@ Docker must be running for all of these.
 | `src/main/java/io/github/zuyishinlala/snax/` | Application code |
 | `src/main/java/io/github/zuyishinlala/snax/engine/` | Order books and matching. Plain Java, no Spring. |
 | `src/main/java/io/github/zuyishinlala/snax/exchange/` | Orders: API, service and SQL |
+| `src/main/java/io/github/zuyishinlala/snax/messages/` | The outbox, Kafka topics and dead letters |
 | `src/main/java/io/github/zuyishinlala/snax/ledger/` | Accounts and double-entry bookkeeping |
 | `src/main/java/io/github/zuyishinlala/snax/settlement/` | Next-day settlement and the market day schedule |
 | `src/main/java/io/github/zuyishinlala/snax/tax/` | Tax lots and the year-end report |
@@ -35,7 +36,7 @@ Docker must be running for all of these.
 | `src/main/resources/db/migration/` | Database tables. Never edit a migration that is already on `main`; add a new one. |
 | `src/main/resources/application.properties` | Configuration |
 | `src/test/java/io/github/zuyishinlala/snax/` | Tests |
-| `compose.yaml` | Local PostgreSQL |
+| `compose.yaml` | Local PostgreSQL and Kafka |
 | `.github/workflows/build.yml` | Build and tests on GitHub |
 | `docs/` | AI log, benchmarks, database notes, and later the failure test results |
 
@@ -48,7 +49,8 @@ Docker must be running for all of these.
 - Test names say what should happen. Random tests print their seed. Replay one with `-Dsnax.seed=<seed>`.
 - Tests that need a database use real PostgreSQL, not an in-memory substitute.
 - Comment only where the code would surprise a reader.
-- Keep the PostgreSQL version the same in `compose.yaml` and `TestcontainersConfiguration`.
+- Kafka can deliver a message twice. Every listener must give the same result when it does.
+- Keep the PostgreSQL and Kafka versions the same in `compose.yaml` and `TestcontainersConfiguration`.
 
 ## Git
 
