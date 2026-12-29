@@ -21,7 +21,7 @@ public class DoubleDipper implements Bot {
 	@Override
 	public void act(ExchangeClient exchange) {
 		String requestId = orders.requestId();
-		OrderRequest order = orders.limit();
+		OrderRequest order = orders.limit(exchange.prices());
 		exchange.place(name(), requestId, order);
 		exchange.place(name(), requestId, order);
 	}

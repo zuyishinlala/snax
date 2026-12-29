@@ -94,7 +94,8 @@ class CrashDuringSettlementTest extends IntegrationTest {
 		File log = Path.of("target", "crash-test-" + name + ".log").toFile();
 		return new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
 				System.getProperty("java.class.path"), SnaxApplication.class.getName(), "--server.port=0",
-				"--snax.market.running=true", "--snax.market.day-length=1h", "--spring.docker.compose.enabled=false",
+				"--snax.market.running=true", "--snax.market.day-length=1h", "--snax.prices.built-in=false",
+				"--spring.docker.compose.enabled=false",
 				"--spring.datasource.url=" + postgres.getJdbcUrl(),
 				"--spring.datasource.username=" + postgres.getUsername(),
 				"--spring.datasource.password=" + postgres.getPassword(),

@@ -38,6 +38,18 @@ class BotsTest extends IntegrationTest {
 		assertGoldenRulesHold();
 	}
 
+	@Test
+	void midnightSnackersFloodArrivesInFull() {
+		open("midnight-snacker", 1_000_000, 1_000);
+
+		new MidnightSnacker(seeded("MidnightSnacker")).flood(client);
+
+		assertThat(count("orders")).isEqualTo(MidnightSnacker.ORDERS_IN_A_FLOOD);
+		assertThat(count("trades")).isPositive();
+		waitForMessages();
+		assertGoldenRulesHold();
+	}
+
 	static List<String> brokenOrders() {
 		return Butterfingers.BROKEN_ORDERS;
 	}
