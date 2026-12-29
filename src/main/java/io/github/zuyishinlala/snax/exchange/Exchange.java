@@ -1,5 +1,6 @@
 package io.github.zuyishinlala.snax.exchange;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,6 +18,7 @@ import io.github.zuyishinlala.snax.engine.Snack;
 import io.github.zuyishinlala.snax.engine.Trade;
 import io.github.zuyishinlala.snax.exchange.OrderRepository.OrderRow;
 import io.github.zuyishinlala.snax.exchange.RequestRejectedException.Reason;
+import io.github.zuyishinlala.snax.market.MarketClock;
 
 @Service
 public class Exchange {
@@ -27,12 +29,15 @@ public class Exchange {
 
 	private final TransactionTemplate transaction;
 
+	private final MarketClock clock;
+
 	private final Set<Snack> booksInStep = ConcurrentHashMap.newKeySet();
 
-	Exchange(MatchingEngine engine, OrderRepository orders, TransactionTemplate transaction) {
+	Exchange(MatchingEngine engine, OrderRepository orders, TransactionTemplate transaction, MarketClock clock) {
 		this.engine = engine;
 		this.orders = orders;
 		this.transaction = transaction;
+		this.clock = clock;
 	}
 
 	public PlacedOrder place(String trader, String requestId, OrderRequest request) {
@@ -54,7 +59,8 @@ public class Exchange {
 				return new PlacedOrder(view(earlier), false);
 			}
 			long id = newId.get();
-			match(book, id, request).forEach(trade -> orders.recordTrade(request.snack(), trade));
+			LocalDate today = clock.holdToday();
+			match(book, id, request).forEach(trade -> orders.recordTrade(request.snack(), trade, today));
 			if (request.type() == OrderType.MARKET) {
 				orders.cancel(id);
 			}

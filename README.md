@@ -1,0 +1,81 @@
+# SNAX
+
+SNAX is a stock exchange where bots trade shares of snacks: BOBA, TACO, RAMEN, MOCHI, NACHO and FRIES. The snacks are a joke, but orders are matched, trades settle the next market day, and a double-entry ledger tracks every cent and every share.
+
+## Run it
+
+You need Java 25 and Docker.
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true
+```
+
+This starts PostgreSQL, the exchange and three bots. A market day lasts ten seconds. Then try:
+
+```bash
+curl localhost:8080/api/golden-rules
+curl localhost:8080/api/traders/double-dipper/account
+```
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    Bots -->|orders over HTTP| API
+    API --> Lock[One lock per snack]
+    subgraph Exchange
+        Lock --> Book[Order book in memory]
+        Lock --> Tx[One database transaction]
+    end
+    Tx --> DB[(PostgreSQL:<br/>orders, trades, ledger)]
+    Clock[Market clock] -->|next day| Settlement
+    Settlement -->|cash and shares together| DB
+    DB -->|open orders after a restart| Book
+    Rules[Golden rule checks] --> DB
+```
+
+An order is matched in memory and saved in one transaction while its snack's lock is held. If saving fails, that order book is thrown away and rebuilt from the database.
+
+## The golden rules
+
+1. Every ledger entry balances to zero.
+2. Trading never creates or destroys cash or shares.
+3. A trade settles once or not at all.
+4. No order fills at a worse price than its limit.
+5. Sending the same request twice has the same effect as sending it once.
+
+The tests check these after random orders from many threads, after a database failure in the middle of an order, and after the app is killed partway through settlement and restarted. A running exchange checks itself at `/api/golden-rules`.
+
+## The bots
+
+| Bot | What it does | What it tests |
+| --- | --- | --- |
+| Double Dipper | Sends every order twice | Duplicate requests |
+| Picky Eater | Cancels most of its orders | Cancels and order book cleanup |
+| Butterfingers | Sends broken orders | Input validation |
+
+## Benchmarks
+
+I built the matching engine two ways and measured both, in memory, on an Apple M1 Pro:
+
+| Threads | One lock per snack | One worker thread per snack |
+| --- | --- | --- |
+| 1 | 3.9 million requests/s | 0.23 million requests/s |
+| 4 | 3.5 million requests/s | 0.23 million requests/s |
+| 8 | 2.6 million requests/s | 0.28 million requests/s |
+
+SNAX uses the lock. These numbers leave out HTTP and the database, so the whole app is much slower. [How this was measured](docs/benchmarks.md).
+
+## What I'd do differently
+
+- **One copy of the app only.** The order books live in memory, so a second copy would match against different books.
+- **Balances get slower with age.** Each one adds up every posting on the account. A closing balance per day would fix that.
+- **Traders can trade with themselves.** Real exchanges block that.
+
+## How I used AI
+
+Claude Code wrote the code and tests in this repo, working from a detailed project plan. [The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked.
+
+---
+
+Not affiliated with any bank. Not financial or tax advice. [MIT license](LICENSE).

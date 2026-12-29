@@ -43,3 +43,15 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - 16 copies of one request sent together created one order.
 - A database failure in the middle of a two-trade order left nothing behind, and sending it again worked.
 - `EXPLAIN` results for the index are in [database.md](database.md).
+
+## Step 3: The ledger and next-day settlement
+
+**Written by Claude Code:** the ledger, settlement, the market clock, the golden-rule checks and the tests.
+
+**A bug the tests found:** four settlement runs at once deadlocked. Each run held a full lock on some accounts, and adding a posting needs a small lock on every account it touches. The fix was a lighter lock (`for no key update`) that doesn't block new postings.
+
+**How it was checked, by Claude Code:**
+
+- A test starts the app as its own process, kills it partway through settling 3,000 trades and starts it again. In the runs so far it was killed after 200 trades. Every trade settled exactly once and the books balanced.
+- PostgreSQL refuses a ledger entry that doesn't add up to zero, and refuses to change or delete old ones. Tests cover both.
+- A buyer without the cash gets three more market days, then the trade is cancelled and nothing moves.

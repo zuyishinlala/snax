@@ -1,0 +1,86 @@
+package io.github.zuyishinlala.snax.rules;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/** Looks for anything in the database that breaks a golden rule. Each query counts the rows that do. */
+@Component
+public class GoldenRules {
+
+	private static final Map<String, String> VIOLATIONS = new LinkedHashMap<>();
+
+	static {
+		VIOLATIONS.put("Ledger entries that don't balance to zero", """
+				select count(*) from (
+				    select p.entry_id from postings p join accounts a on a.id = p.account_id
+				    group by p.entry_id, a.asset having sum(p.amount) <> 0) unbalanced
+				""");
+		VIOLATIONS.put("Trades that created or destroyed cash or shares", """
+				select count(*) from postings p
+				join ledger_entries e on e.id = p.entry_id
+				join accounts a on a.id = p.account_id
+				where e.trade_id is not null and a.trader_id is null
+				""");
+		VIOLATIONS.put("Accounts below zero", """
+				select count(*) from (
+				    select a.id from accounts a join postings p on p.account_id = a.id
+				    where a.trader_id is not null
+				    group by a.id having sum(p.amount) < 0) overdrawn
+				""");
+		VIOLATIONS.put("Trades settled without a ledger entry, or the other way round", """
+				select count(*) from trades t left join ledger_entries e on e.trade_id = t.id
+				where (t.settlement = 'SETTLED') <> (e.id is not null)
+				""");
+		VIOLATIONS.put("Trades settled for the wrong amounts", """
+				select count(*) from trades t
+				join ledger_entries e on e.trade_id = t.id
+				where (select array_agg(p.amount order by p.amount) from postings p where p.entry_id = e.id)
+				      is distinct from
+				      (select array_agg(amount order by amount)
+				       from unnest(array[-t.price_in_cents * t.quantity, t.price_in_cents * t.quantity,
+				                         -t.quantity, t.quantity]) amount)
+				""");
+		VIOLATIONS.put("Fills at a worse price than the limit", """
+				select count(*) from trades t
+				join orders buy on buy.id = t.buy_order_id
+				join orders sell on sell.id = t.sell_order_id
+				where t.price_in_cents > buy.limit_price_in_cents or t.price_in_cents < sell.limit_price_in_cents
+				""");
+		VIOLATIONS.put("Orders whose fills don't add up", """
+				select count(*) from orders o
+				left join (
+				    select order_id, sum(quantity) as filled
+				    from (select buy_order_id as order_id, quantity from trades
+				          union all
+				          select sell_order_id, quantity from trades) fills
+				    group by order_id) f on f.order_id = o.id
+				where o.quantity - o.remaining <> coalesce(f.filled, 0)
+				""");
+		VIOLATIONS.put("Requests that created more than one order", """
+				select count(*) from (
+				    select 1 from orders group by trader_id, request_id having count(*) > 1) repeated
+				""");
+	}
+
+	private final JdbcClient jdbc;
+
+	GoldenRules(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	/** Problem to number of rows. Empty means every rule holds. */
+	public Map<String, Long> violations() {
+		Map<String, Long> found = new LinkedHashMap<>();
+		VIOLATIONS.forEach((problem, sql) -> {
+			long rows = jdbc.sql(sql).query(Long.class).single();
+			if (rows > 0) {
+				found.put(problem, rows);
+			}
+		});
+		return found;
+	}
+
+}

@@ -8,6 +8,9 @@ The tables are in `src/main/resources/db/migration/`. Flyway applies them when t
 - `remaining between 0 and quantity`: an order can't fill for more than it asked.
 - A limit order must have a price, and a market order must not.
 - An order is `FILLED` exactly when nothing remains.
+- A ledger entry must add up to zero for each asset when its transaction commits.
+- Ledger entries and postings can't be changed or deleted.
+- `unique (trade_id)` on `ledger_entries`: a trade can't settle twice.
 
 ## The index on open orders
 
@@ -25,3 +28,15 @@ After a restart, the app rebuilds each snack's order book from the orders that a
 | With the index | Index scan, then only the matching rows | 0 | 1.2 ms |
 
 The index takes 248 kB and the table 52 MB. Each time is the second of two runs, on PostgreSQL 18.7 in Docker on an Apple M1 Pro, December 28, 2026.
+
+## One trade in the ledger
+
+Ben buys 5 BOBA from Ana at $2.05. One entry, four postings, zero for each asset:
+
+| Account | Cash (cents) | BOBA |
+| --- | --- | --- |
+| Ben | -1,025 | +5 |
+| Ana | +1,025 | -5 |
+| **Total** | **0** | **0** |
+
+There is no balance column. A balance is the sum of an account's postings, so it can always be traced back to the entries that made it, and there is no second copy to fall out of step.
