@@ -7,14 +7,17 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.zuyishinlala.snax.ledger.Ledger;
 import io.github.zuyishinlala.snax.ledger.Ledger.Posting;
 import io.github.zuyishinlala.snax.market.MarketClock;
+import io.github.zuyishinlala.snax.tax.TaxLots;
+import io.github.zuyishinlala.snax.tax.TaxLots.SettledTrade;
 
 @Service
 public class Settlement {
@@ -31,11 +34,15 @@ public class Settlement {
 
 	private final Ledger ledger;
 
-	Settlement(JdbcClient jdbc, TransactionTemplate transaction, MarketClock clock, Ledger ledger) {
+	private final TaxLots lots;
+
+	Settlement(JdbcClient jdbc, TransactionTemplate transaction, MarketClock clock, Ledger ledger,
+			TaxLots lots) {
 		this.jdbc = jdbc;
 		this.transaction = transaction;
 		this.clock = clock;
 		this.ledger = ledger;
+		this.lots = lots;
 	}
 
 	/** Settles each due trade in its own transaction, so stopping halfway leaves the rest for the next run. */
@@ -50,7 +57,10 @@ public class Settlement {
 			try {
 				transaction.executeWithoutResult(status -> settle(tradeId, today));
 			}
-			catch (DataIntegrityViolationException e) {
+			catch (TransactionException | DataAccessResourceFailureException e) {
+				throw e;
+			}
+			catch (RuntimeException e) {
 				log.error("Trade {} could not be settled and stays pending", tradeId, e);
 			}
 		}
@@ -75,6 +85,8 @@ public class Settlement {
 				new Posting(trade.sellerCash(), cost),
 				new Posting(trade.sellerShares(), -trade.quantity()),
 				new Posting(trade.buyerShares(), trade.quantity())));
+		lots.record(new SettledTrade(tradeId, trade.snack(), trade.buyerId(), trade.sellerId(), trade.priceInCents(),
+				trade.quantity(), trade.tradeDay()));
 		jdbc.sql("update trades set settlement = 'SETTLED' where id = :id").param("id", tradeId).update();
 	}
 
@@ -89,7 +101,8 @@ public class Settlement {
 			return Optional.empty();
 		}
 		return Optional.of(jdbc.sql("""
-				select t.snack, t.price_in_cents, t.quantity,
+				select t.snack, t.price_in_cents, t.quantity, t.trade_day,
+				       buy.trader_id as buyer_id, sell.trader_id as seller_id,
 				       buyer_cash.id as buyer_cash, seller_cash.id as seller_cash,
 				       buyer_shares.id as buyer_shares, seller_shares.id as seller_shares
 				from trades t
@@ -117,8 +130,8 @@ public class Settlement {
 			.update();
 	}
 
-	private record DueTrade(String snack, long priceInCents, long quantity, long buyerCash, long sellerCash,
-			long buyerShares, long sellerShares) {
+	private record DueTrade(String snack, long priceInCents, long quantity, LocalDate tradeDay, long buyerId,
+			long sellerId, long buyerCash, long sellerCash, long buyerShares, long sellerShares) {
 
 		String describe() {
 			return "Trade of %d %s at %d cents".formatted(quantity, snack, priceInCents);

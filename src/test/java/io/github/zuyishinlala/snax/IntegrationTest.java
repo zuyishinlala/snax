@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import io.github.zuyishinlala.snax.bots.ExchangeClient;
 import io.github.zuyishinlala.snax.exchange.Exchange;
 import io.github.zuyishinlala.snax.ledger.Ledger;
+import io.github.zuyishinlala.snax.ledger.OpeningBalances;
 import io.github.zuyishinlala.snax.rules.GoldenRules;
 
 @Import(TestcontainersConfiguration.class)
@@ -34,6 +35,9 @@ public abstract class IntegrationTest {
 
 	@Autowired
 	protected Ledger ledger;
+
+	@Autowired
+	private OpeningBalances openingBalances;
 
 	@Autowired
 	protected GoldenRules rules;
@@ -61,7 +65,7 @@ public abstract class IntegrationTest {
 
 	protected void open(String trader, long cashInCents, long sharesOfEachSnack) {
 		jdbc.sql("insert into traders (name) values (:name)").param("name", trader).update();
-		ledger.openAccounts(trader, cashInCents, sharesOfEachSnack);
+		openingBalances.open(trader, cashInCents, sharesOfEachSnack);
 	}
 
 	protected void assertGoldenRulesHold() {

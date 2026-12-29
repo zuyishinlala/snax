@@ -43,6 +43,17 @@ public class GoldenRules {
 				       from unnest(array[-t.price_in_cents * t.quantity, t.price_in_cents * t.quantity,
 				                         -t.quantity, t.quantity]) amount)
 				""");
+		VIOLATIONS.put("Tax lots that don't add up to the shares owned", """
+				select count(*) from (
+				    select a.trader_id, a.asset, sum(p.amount) as shares
+				    from accounts a join postings p on p.account_id = a.id
+				    where a.trader_id is not null and a.asset <> 'CASH'
+				    group by a.trader_id, a.asset) owned
+				full join (
+				    select trader_id, snack, sum(remaining) as shares from tax_lots group by trader_id, snack) lots
+				on lots.trader_id = owned.trader_id and lots.snack = owned.asset
+				where coalesce(owned.shares, 0) <> coalesce(lots.shares, 0)
+				""");
 		VIOLATIONS.put("Fills at a worse price than the limit", """
 				select count(*) from trades t
 				join orders buy on buy.id = t.buy_order_id

@@ -10,11 +10,12 @@ You need Java 25 and Docker.
 ./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true
 ```
 
-This starts PostgreSQL, the exchange and three bots. A market day lasts ten seconds. Then try:
+This starts PostgreSQL, the exchange and five bots. A market day lasts ten seconds. Then try:
 
 ```bash
 curl localhost:8080/api/golden-rules
 curl localhost:8080/api/traders/double-dipper/account
+curl 'localhost:8080/api/traders/flipper/tax-report?year=2026'
 ```
 
 ## How it fits together
@@ -27,9 +28,9 @@ flowchart LR
         Lock --> Book[Order book in memory]
         Lock --> Tx[One database transaction]
     end
-    Tx --> DB[(PostgreSQL:<br/>orders, trades, ledger)]
+    Tx --> DB[(PostgreSQL:<br/>orders, trades, ledger, tax lots)]
     Clock[Market clock] -->|next day| Settlement
-    Settlement -->|cash and shares together| DB
+    Settlement -->|cash, shares and lots together| DB
     DB -->|open orders after a restart| Book
     Rules[Golden rule checks] --> DB
 ```
@@ -53,6 +54,12 @@ The tests check these after random orders from many threads, after a database fa
 | Double Dipper | Sends every order twice | Duplicate requests |
 | Picky Eater | Cancels most of its orders | Cancels and order book cleanup |
 | Butterfingers | Sends broken orders | Input validation |
+| Flipper | Buys, then sells two days later | Short-term gains |
+| Hoarder | Holds for more than a year | Long-term gains |
+
+## Tax lots
+
+Every buy creates a lot with a date and a cost. Every sale uses up lots, either oldest first (FIFO) or highest cost first (HIFO), and the year-end report splits the gains into short-term and long-term. The report is worked out twice, in Java and in one SQL query, and the tests check that they agree. It's a demo, not tax advice.
 
 ## Benchmarks
 
