@@ -6,10 +6,12 @@ import java.io.File;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.zuyishinlala.snax.IntegrationTest;
@@ -25,6 +27,9 @@ class CrashDuringSettlementTest extends IntegrationTest {
 	PostgreSQLContainer postgres;
 
 	@Autowired
+	KafkaContainer kafka;
+
+	@Autowired
 	MarketClock clock;
 
 	@Test
@@ -34,7 +39,7 @@ class CrashDuringSettlementTest extends IntegrationTest {
 
 		Process first = startApp("first");
 		try {
-			waitUntil(first, () -> settled() >= 200);
+			waitUntilApp(first, () -> settled() >= 200);
 		}
 		finally {
 			first.destroyForcibly().waitFor();
@@ -46,12 +51,16 @@ class CrashDuringSettlementTest extends IntegrationTest {
 
 		Process second = startApp("second");
 		try {
-			waitUntil(second, () -> settled() == TRADES);
+			waitUntilApp(second, () -> settled() == TRADES);
 		}
 		finally {
-			second.destroyForcibly().waitFor();
+			second.destroy();
+			if (!second.waitFor(20, TimeUnit.SECONDS)) {
+				second.destroyForcibly().waitFor();
+			}
 		}
 
+		waitForMessages();
 		assertThat(count("ledger_entries where trade_id is not null")).isEqualTo(TRADES);
 		assertThat(ledger.balances("ben")).containsEntry("CASH", 700_000L).containsEntry("BOBA", 4_000L);
 		assertThat(ledger.balances("seller")).containsEntry("CASH", 300_000L).containsEntry("BOBA", 0L);
@@ -71,9 +80,14 @@ class CrashDuringSettlementTest extends IntegrationTest {
 				                        remaining, status)
 				    select id, 'all', 'BOBA', 'BUY', 'LIMIT', 100, :trades, 0, 'FILLED' from traders
 				    where name = 'ben' returning id)
-				insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity, trade_day, settles_on)
-				select 'BOBA', buy.id, sell.id, 100, 1, :today, :today + 1 from buy, sell, generate_series(1, :trades)
+				insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity, trade_day)
+				select 'BOBA', buy.id, sell.id, 100, 1, :today from buy, sell, generate_series(1, :trades)
 				""").param("trades", TRADES).param("today", FIRST_DAY).update();
+		jdbc.sql("""
+				insert into settlements (trade_id, snack, buyer_id, seller_id, price_in_cents, quantity, trade_day, settles_on)
+				select t.id, t.snack, buy.trader_id, sell.trader_id, t.price_in_cents, t.quantity, t.trade_day, t.trade_day + 1
+				from trades t join orders buy on buy.id = t.buy_order_id join orders sell on sell.id = t.sell_order_id
+				""").update();
 	}
 
 	private Process startApp(String name) throws Exception {
@@ -83,17 +97,18 @@ class CrashDuringSettlementTest extends IntegrationTest {
 				"--snax.market.running=true", "--snax.market.day-length=1h", "--spring.docker.compose.enabled=false",
 				"--spring.datasource.url=" + postgres.getJdbcUrl(),
 				"--spring.datasource.username=" + postgres.getUsername(),
-				"--spring.datasource.password=" + postgres.getPassword())
+				"--spring.datasource.password=" + postgres.getPassword(),
+				"--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers())
 			.redirectErrorStream(true)
 			.redirectOutput(log)
 			.start();
 	}
 
 	private long settled() {
-		return count("trades where settlement = 'SETTLED'");
+		return count("settlements where status = 'SETTLED'");
 	}
 
-	private static void waitUntil(Process app, BooleanSupplier done) throws InterruptedException {
+	private static void waitUntilApp(Process app, BooleanSupplier done) throws InterruptedException {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(60));
 		while (!done.getAsBoolean()) {
 			assertThat(app.isAlive()).as("the app is running; see target/crash-test-*.log").isTrue();

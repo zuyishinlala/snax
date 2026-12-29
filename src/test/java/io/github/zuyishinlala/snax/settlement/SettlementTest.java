@@ -60,11 +60,11 @@ class SettlementTest extends IntegrationTest {
 
 		for (int attempt = 1; attempt <= 3; attempt++) {
 			nextDay();
-			assertThat(count("trades where settlement = 'PENDING'")).as("after attempt %d", attempt).isEqualTo(1);
+			assertThat(count("settlements where status = 'PENDING'")).as("after attempt %d", attempt).isEqualTo(1);
 		}
 		nextDay();
 
-		assertThat(count("trades where settlement = 'CANCELLED'")).isEqualTo(1);
+		assertThat(count("settlements where status = 'CANCELLED'")).isEqualTo(1);
 		assertThat(ledger.balances("broke")).containsEntry("CASH", 1_024L).containsEntry("BOBA", 0L);
 		assertThat(ledger.balances("ana")).containsEntry("CASH", 1_000_000L).containsEntry("BOBA", 1_000L);
 		assertGoldenRulesHold();
@@ -75,13 +75,13 @@ class SettlementTest extends IntegrationTest {
 		open("empty", 1_000_000, 0);
 		trade("empty", "ben", 205, 5);
 		nextDay();
-		assertThat(count("trades where settlement = 'PENDING'")).isEqualTo(1);
+		assertThat(count("settlements where status = 'PENDING'")).isEqualTo(1);
 
 		trade("ana", "empty", 200, 5);
 		nextDay();
 		nextDay();
 
-		assertThat(count("trades where settlement = 'SETTLED'")).isEqualTo(2);
+		assertThat(count("settlements where status = 'SETTLED'")).isEqualTo(2);
 		assertThat(ledger.balances("empty")).containsEntry("CASH", 1_000_025L).containsEntry("BOBA", 0L);
 		assertGoldenRulesHold();
 	}
@@ -89,29 +89,31 @@ class SettlementTest extends IntegrationTest {
 	@Test
 	void oneTradeThatCannotBeSettledDoesNotHoldUpTheOthers() {
 		trade("ana", "ben", 205, 5);
-		trade("cy", "ben", 205, 5);
-		jdbc.sql("""
-				update tax_lots set remaining = 0
-				where snack = 'BOBA' and trader_id = (select id from traders where name = 'ana')
-				""").update();
-
-		nextDay();
+		trade("cy", "ben", 205, 7);
+		jdbc.sql("alter table settlements add constraint never_five check (status <> 'SETTLED' or quantity <> 5)").update();
+		try {
+			nextDay();
+		}
+		finally {
+			jdbc.sql("alter table settlements drop constraint never_five").update();
+		}
 
 		assertThat(ledger.balances("ana")).containsEntry("BOBA", 1_000L);
-		assertThat(ledger.balances("cy")).containsEntry("BOBA", 995L);
+		assertThat(ledger.balances("cy")).containsEntry("BOBA", 993L);
+		assertGoldenRulesHold();
 	}
 
 	@Test
 	void failureBetweenTheTwoWritesMovesNothing() {
 		trade("ana", "ben", 205, 5);
-		jdbc.sql("alter table trades add constraint never_settles check (settlement <> 'SETTLED')").update();
+		jdbc.sql("alter table settlements add constraint never_settles check (status <> 'SETTLED')").update();
 		try {
 			nextDay();
 			assertThat(ledger.balances("ben")).containsEntry("CASH", 1_000_000L).containsEntry("BOBA", 1_000L);
 			assertThat(count("ledger_entries where trade_id is not null")).isZero();
 		}
 		finally {
-			jdbc.sql("alter table trades drop constraint never_settles").update();
+			jdbc.sql("alter table settlements drop constraint never_settles").update();
 		}
 
 		settlement.settleDue();
@@ -125,6 +127,7 @@ class SettlementTest extends IntegrationTest {
 			trade("ana", "ben", 205, 1);
 			trade("ben", "ana", 205, 1);
 		}
+		waitForMessages();
 		clock.startNextDay();
 
 		try (ExecutorService threads = Executors.newFixedThreadPool(4)) {
@@ -138,7 +141,7 @@ class SettlementTest extends IntegrationTest {
 		}
 
 		assertThat(count("ledger_entries where trade_id is not null")).isEqualTo(200);
-		assertThat(count("trades where settlement <> 'SETTLED'")).isZero();
+		assertThat(count("settlements where status <> 'SETTLED'")).isZero();
 		assertThat(ledger.balances("ben")).containsEntry("CASH", 1_000_000L).containsEntry("BOBA", 1_000L);
 		assertGoldenRulesHold();
 	}
@@ -158,7 +161,7 @@ class SettlementTest extends IntegrationTest {
 			nextDay();
 		}
 
-		assertThat(count("trades where settlement = 'SETTLED'")).as("seed %d", seed).isPositive();
+		assertThat(count("settlements where status = 'SETTLED'")).as("seed %d", seed).isPositive();
 		assertThat(rules.violations()).as("seed %d", seed).isEmpty();
 	}
 
@@ -169,8 +172,10 @@ class SettlementTest extends IntegrationTest {
 	}
 
 	private void nextDay() {
+		waitForMessages();
 		clock.startNextDay();
 		settlement.settleDue();
+		waitForMessages();
 	}
 
 }

@@ -88,7 +88,9 @@ class OrderApiTest extends IntegrationTest {
 
 		assertThat(replies).filteredOn(reply -> reply.status() == 201).hasSize(1);
 		assertThat(replies).filteredOn(reply -> reply.status() == 200).hasSize(15);
-		assertThat(replies).extracting(reply -> reply.order().orElseThrow().id()).containsOnly(1L);
+		assertThat(replies).extracting(reply -> reply.order().orElseThrow().id()).doesNotContainNull()
+			.containsOnly(replies.getFirst().order().orElseThrow().id());
+		assertThat(count("orders")).isEqualTo(1);
 	}
 
 	@Test

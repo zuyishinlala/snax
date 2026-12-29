@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.zuyishinlala.snax.messages.TradeMessage;
 import io.github.zuyishinlala.snax.tax.LotMatcher.LotUse;
 
 @Component
@@ -25,14 +26,24 @@ public class TaxLots {
 		this.methods = methods.stream().collect(Collectors.toMap(LotMethod::name, Function.identity()));
 	}
 
-	/** Uses up the seller's lots, then gives the buyer a new one. The dates are trade dates, not settlement dates. */
-	@Transactional(propagation = Propagation.MANDATORY)
-	public void record(SettledTrade trade) {
-		for (LotUse use : LotMatcher.sell(lockOpenLots(trade.sellerId(), trade.snack()), trade.quantity(),
-				methodOf(trade.sellerId()))) {
+	/**
+	 * Uses up the seller's lots and gives the buyer a new one. Does nothing if this trade is already in the lots, so a
+	 * repeated message is harmless. The dates are trade dates, not settlement dates.
+	 */
+	@Transactional
+	public void record(TradeMessage trade) {
+		boolean firstTime = jdbc.sql("insert into trades_in_lots (trade_id) values (:trade) on conflict do nothing")
+			.param("trade", trade.tradeId())
+			.update() == 1;
+		if (!firstTime) {
+			return;
+		}
+		List<Lot> sellersLots = lockOpenLots(trade.sellerId(), trade.snack());
+		for (LotUse use : LotMatcher.sell(sellersLots, trade.quantity(), methodOf(trade.sellerId()))) {
 			sell(use, trade);
 		}
-		addLot(trade.buyerId(), trade.snack(), trade.tradeDay(), trade.priceInCents(), trade.quantity(), trade.id());
+		addLot(trade.buyerId(), trade.snack(), trade.tradeDay(), trade.priceInCents(), trade.quantity(),
+				trade.tradeId());
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -77,7 +88,7 @@ public class TaxLots {
 				""").param("trader", traderId).param("snack", snack).query(Lot.class).list();
 	}
 
-	private void sell(LotUse use, SettledTrade trade) {
+	private void sell(LotUse use, TradeMessage trade) {
 		jdbc.sql("update tax_lots set remaining = remaining - :quantity where id = :lot")
 			.param("quantity", use.quantity())
 			.param("lot", use.lot().id())
@@ -87,7 +98,7 @@ public class TaxLots {
 				values (:lot, :trade, :soldOn, :price, :quantity)
 				""")
 			.param("lot", use.lot().id())
-			.param("trade", trade.id())
+			.param("trade", trade.tradeId())
 			.param("soldOn", trade.tradeDay())
 			.param("price", trade.priceInCents())
 			.param("quantity", use.quantity())
@@ -106,10 +117,6 @@ public class TaxLots {
 			.param("quantity", quantity)
 			.param("trade", tradeId)
 			.update();
-	}
-
-	public record SettledTrade(long id, String snack, long buyerId, long sellerId, long priceInCents, long quantity,
-			LocalDate tradeDay) {
 	}
 
 	public record OpenLot(String snack, LocalDate acquiredOn, long costInCents, long quantity) {

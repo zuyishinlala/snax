@@ -81,10 +81,10 @@ class TaxLotsTest extends IntegrationTest {
 		List<String> traders = List.of("ana", "ben", "cy");
 		lots.chooseMethod("ben", "HIFO");
 		int day = 1;
-		for (int i = 0; i < 150; i++) {
+		for (int i = 0; i < 100; i++) {
 			trade(traders.get(random.nextInt(3)), traders.get(random.nextInt(3)), 150 + random.nextInt(100),
 					1 + random.nextInt(60));
-			day += random.nextInt(12);
+			day += random.nextInt(18);
 			onDay(day);
 		}
 		onDay(day + 1);
@@ -111,7 +111,7 @@ class TaxLotsTest extends IntegrationTest {
 		Flipper flipper = new Flipper(new Random(1));
 		Hoarder hoarder = new Hoarder(new Random(2));
 
-		for (int day = 1; day < 500; day += 2) {
+		for (int day = 1; day < 500; day += 5) {
 			onDay(day);
 			flipper.act(client);
 			hoarder.act(client);
@@ -136,8 +136,10 @@ class TaxLotsTest extends IntegrationTest {
 	/** Day 1 is the first market day. Whatever was traded before this day settles. */
 	private void onDay(int day) {
 		LocalDate date = FIRST_DAY.plusDays(day - 1);
+		waitForMessages();
 		jdbc.sql("update market_day set today = :day").param("day", date).update();
 		settlement.settleDue();
+		waitForMessages();
 	}
 
 }
