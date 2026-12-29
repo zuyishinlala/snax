@@ -40,7 +40,7 @@ class ExchangeClientTest {
 
 	@Test
 	void resendsAnUnansweredOrderWithTheSameRequestId() {
-		Reply reply = ExchangeClient.thatKeepsTrying(url()).place("ana", "order-1", order());
+		Reply reply = ExchangeClient.thatKeepsTrying(url(), "snacks").place("ana", "order-1", order());
 
 		assertThat(reply.status()).isEqualTo(201);
 		assertThat(requestIds).containsExactly("order-1", "order-1", "order-1");
@@ -50,7 +50,7 @@ class ExchangeClientTest {
 	void ordinaryClientTriesOnce() {
 		requestIds.add("skip the hang-up");
 
-		assertThat(new ExchangeClient(url()).place("ana", "order-1", order()).status()).isEqualTo(503);
+		assertThat(new ExchangeClient(url(), "snacks").place("ana", "order-1", order()).status()).isEqualTo(503);
 		assertThat(requestIds).containsExactly("skip the hang-up", "order-1");
 	}
 

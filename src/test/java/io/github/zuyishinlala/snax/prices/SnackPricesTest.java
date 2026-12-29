@@ -39,6 +39,7 @@ class SnackPricesTest {
 		Prices latest = prices.latest();
 
 		assertThat(latest.live()).isTrue();
+		assertThat(latest.headline()).isIn(Headline.ALL);
 		assertThat(latest.pricesInCents()).containsOnlyKeys(Snack.values());
 	}
 
@@ -46,8 +47,8 @@ class SnackPricesTest {
 	void slowServiceIsLeftAloneUntilItHasHadTimeToRecover() {
 		Prices before = prices.latest();
 		server.misbehave(5_000, 0);
-		assertThat(prices.latest()).isEqualTo(new Prices(before.pricesInCents(), false, State.CLOSED));
-		assertThat(prices.latest()).isEqualTo(new Prices(before.pricesInCents(), false, State.OPEN));
+		assertThat(prices.latest()).isEqualTo(new Prices(before.pricesInCents(), before.headline(), false, State.CLOSED));
+		assertThat(prices.latest()).isEqualTo(new Prices(before.pricesInCents(), before.headline(), false, State.OPEN));
 
 		server.misbehave(0, 0);
 		assertThat(prices.latest().live()).as("still waiting, so it doesn't notice yet").isFalse();

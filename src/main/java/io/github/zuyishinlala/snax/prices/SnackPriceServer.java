@@ -10,12 +10,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import io.github.zuyishinlala.snax.engine.Snack;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Plays the part of another company's price service. It runs as its own program in a Food Fight, and
@@ -27,6 +27,10 @@ public class SnackPriceServer implements AutoCloseable {
 
 	private static final long HIGHEST = 400;
 
+	private static final int SECONDS_PER_HEADLINE = 15;
+
+	private final JsonMapper json = new JsonMapper();
+
 	private final Map<Snack, Long> prices = new ConcurrentHashMap<>();
 
 	private final ScheduledExecutorService ticks = Executors
@@ -35,6 +39,8 @@ public class SnackPriceServer implements AutoCloseable {
 	private final HttpServer server;
 
 	private final Random random;
+
+	private volatile Headline headline;
 
 	private volatile long delayMillis;
 
@@ -45,12 +51,14 @@ public class SnackPriceServer implements AutoCloseable {
 		for (Snack snack : Snack.values()) {
 			prices.put(snack, 200L);
 		}
+		changeHeadline();
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 		server.createContext("/prices", this::sendPrices);
 		server.createContext("/trouble", this::startTrouble);
 		server.start();
 		ticks.scheduleAtFixedRate(this::movePrices, 1, 1, TimeUnit.SECONDS);
+		ticks.scheduleAtFixedRate(this::changeHeadline, SECONDS_PER_HEADLINE, SECONDS_PER_HEADLINE, TimeUnit.SECONDS);
 	}
 
 	public static void main(String[] args) throws IOException {
@@ -73,7 +81,15 @@ public class SnackPriceServer implements AutoCloseable {
 	}
 
 	private void movePrices() {
-		prices.replaceAll((snack, price) -> Math.clamp(price + random.nextInt(-3, 4), LOWEST, HIGHEST));
+		Headline news = headline;
+		prices.replaceAll((snack, price) -> {
+			int push = snack != news.snack() ? 0 : news.wanted() ? 2 : -2;
+			return Math.clamp(price + random.nextInt(-3, 4) + push, LOWEST, HIGHEST);
+		});
+	}
+
+	private void changeHeadline() {
+		headline = Headline.ALL.get(random.nextInt(Headline.ALL.size()));
 	}
 
 	private void sendPrices(HttpExchange exchange) throws IOException {
@@ -87,10 +103,7 @@ public class SnackPriceServer implements AutoCloseable {
 			reply(exchange, 500, "{}");
 			return;
 		}
-		reply(exchange, 200, prices.entrySet()
-			.stream()
-			.map(entry -> "\"" + entry.getKey() + "\":" + entry.getValue())
-			.collect(Collectors.joining(",", "{", "}")));
+		reply(exchange, 200, json.writeValueAsString(new PriceList(prices, headline)));
 	}
 
 	private void startTrouble(HttpExchange exchange) throws IOException {
@@ -110,6 +123,9 @@ public class SnackPriceServer implements AutoCloseable {
 			}
 		}
 		return "0";
+	}
+
+	record PriceList(Map<Snack, Long> prices, Headline headline) {
 	}
 
 	private static void reply(HttpExchange exchange, int status, String json) throws IOException {

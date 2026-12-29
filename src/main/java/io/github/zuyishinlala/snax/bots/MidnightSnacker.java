@@ -2,15 +2,14 @@ package io.github.zuyishinlala.snax.bots;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import io.github.zuyishinlala.snax.bots.ExchangeClient.News;
 import io.github.zuyishinlala.snax.bots.ExchangeClient.Reply;
-import io.github.zuyishinlala.snax.engine.Snack;
 import io.github.zuyishinlala.snax.exchange.OrderRequest;
 
 /** Does nothing for a while, then floods the exchange. */
@@ -44,11 +43,11 @@ public class MidnightSnacker implements Bot {
 	}
 
 	void flood(ExchangeClient exchange) {
-		Map<Snack, Long> prices = exchange.prices();
+		News news = exchange.news();
 		List<Callable<Reply>> requests = new ArrayList<>();
 		for (int i = 0; i < ORDERS_IN_A_FLOOD; i++) {
 			String requestId = orders.requestId();
-			OrderRequest order = orders.limit(prices);
+			OrderRequest order = orders.limit(news);
 			requests.add(() -> exchange.place(name(), requestId, order));
 		}
 		try (ExecutorService threads = Executors.newFixedThreadPool(AT_ONCE, Thread.ofVirtual().factory())) {

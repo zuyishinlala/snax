@@ -1,26 +1,22 @@
 package io.github.zuyishinlala.snax.rules;
 
-import java.util.Map;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import io.github.zuyishinlala.snax.rules.RuleReports.Report;
 
 @RestController
 class GoldenRulesController {
 
-	private final GoldenRules rules;
+	private final RuleReports reports;
 
-	GoldenRulesController(GoldenRules rules) {
-		this.rules = rules;
+	GoldenRulesController(RuleReports reports) {
+		this.reports = reports;
 	}
 
 	@GetMapping("/api/golden-rules")
 	Report check() {
-		Map<String, Long> violations = rules.violations();
-		return new Report(violations.isEmpty(), violations, rules.inTransit());
-	}
-
-	record Report(boolean allHold, Map<String, Long> violations, Map<String, Long> inTransit) {
+		return reports.latest();
 	}
 
 }

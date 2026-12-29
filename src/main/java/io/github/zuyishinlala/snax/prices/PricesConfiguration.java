@@ -19,8 +19,8 @@ class PricesConfiguration {
 	private static final Duration OPEN_FOR = Duration.ofSeconds(10);
 
 	@Bean
-	CircuitBreaker priceBreaker() {
-		return new CircuitBreaker("snack prices", FAILURES_TO_OPEN, OPEN_FOR, Clock.systemUTC());
+	CircuitBreaker priceBreaker(Clock clock) {
+		return new CircuitBreaker("snack prices", FAILURES_TO_OPEN, OPEN_FOR, clock);
 	}
 
 	/** Saves starting a second program just to try the app. */

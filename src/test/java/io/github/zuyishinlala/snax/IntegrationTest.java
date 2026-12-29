@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 
@@ -16,6 +18,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import io.github.zuyishinlala.snax.bots.ExchangeClient;
 import io.github.zuyishinlala.snax.exchange.Exchange;
@@ -26,10 +29,18 @@ import io.github.zuyishinlala.snax.rules.GoldenRules;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
 		"snax.market.running=false", "snax.outbox.pause=20ms", "snax.prices.built-in=false",
-		"snax.prices.url=http://localhost:1" })
+		"snax.prices.url=http://localhost:1", "snax.food-fight.length=2s" })
 public abstract class IntegrationTest {
 
 	protected static final LocalDate FIRST_DAY = LocalDate.of(2026, 1, 1);
+
+	protected static final String PASSWORD = "snacks";
+
+	/** The weakest setting, because these tests make thousands of logins. */
+	private static final String PASSWORD_HASH = "{bcrypt}" + new BCryptPasswordEncoder(4).encode(PASSWORD);
+
+	/** Shared, because each one signs its traders in. */
+	private static final Map<String, ExchangeClient> CLIENTS = new ConcurrentHashMap<>();
 
 	private static final List<String> ASSETS = List.of("CASH", "BOBA", "TACO", "RAMEN", "MOCHI", "NACHO", "FRIES");
 
@@ -55,13 +66,16 @@ public abstract class IntegrationTest {
 	@BeforeEach
 	void startEmpty(@LocalServerPort int port) {
 		url = "http://localhost:" + port;
-		client = new ExchangeClient(url);
+		client = CLIENTS.computeIfAbsent(url, address -> new ExchangeClient(address, PASSWORD));
 		emptyTables();
 		jdbc.sql("insert into accounts (asset) select unnest(array[:assets])").param("assets", ASSETS).update();
 		jdbc.sql("update market_day set today = :day").param("day", FIRST_DAY).update();
 		for (String trader : List.of("ana", "ben", "cy", "double-dipper", "picky-eater", "butterfingers")) {
 			open(trader, 1_000_000, 1_000);
 		}
+		jdbc.sql("insert into logins (name, password_hash, role) values ('operations', :hash, 'OPERATIONS')")
+			.param("hash", PASSWORD_HASH)
+			.update();
 		exchange.reloadBooks();
 	}
 
@@ -85,6 +99,10 @@ public abstract class IntegrationTest {
 	protected void open(String trader, long cashInCents, long sharesOfEachSnack) {
 		jdbc.sql("insert into traders (name) values (:name)").param("name", trader).update();
 		openingBalances.open(trader, cashInCents, sharesOfEachSnack);
+		jdbc.sql("""
+				insert into logins (name, password_hash, role, trader_id)
+				select name, :hash, 'TRADER', id from traders where name = :name
+				""").param("hash", PASSWORD_HASH).param("name", trader).update();
 	}
 
 	protected void waitForMessages() {
