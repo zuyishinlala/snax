@@ -116,9 +116,9 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 
 ## How I used AI
 
-I planned SNAX and built it with Claude Code. The plan set the five golden rules, the bots and what each one tests, and what had to work before each step was done. It also called for two matching engines to measure against each other, a circuit breaker built without a library, and a Food Fight to break it all on purpose.
+Claude Code wrote all of the code, tests and documentation here, and ran the checks. I gave it a detailed project plan, chose the theme and merged each pull request. The plan was for me to write the core parts, such as the order book and the ledger, but I asked Claude Code to write those too.
 
-[The AI log](docs/ai-log.md) says what Claude Code wrote at each step, which bugs the tests caught and how each step was checked.
+[The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked. Its commits list it as a co-author.
 
 ---
 
