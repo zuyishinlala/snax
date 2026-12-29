@@ -116,9 +116,11 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 
 ## How I used AI
 
-Claude Code wrote all of the code, tests and documentation here, and ran the checks. I gave it a detailed project plan, chose the theme and merged each pull request. The plan was for me to write the core parts, such as the order book and the ledger, but I asked Claude Code to write those too.
+**My part:** I chose the theme, gave Claude Code a detailed project plan, set the pace from step to step, decided when to release, and approved the pull requests. I've read through the code. The next part, closing balances, is mine to write.
 
-[The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked. Its commits list it as a co-author.
+**Claude Code's part:** it wrote all of the code, tests and documentation so far, and ran the checks. Its commits list it as a co-author.
+
+[The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked.
 
 ---
 
