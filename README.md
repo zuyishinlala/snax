@@ -116,7 +116,7 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 
 ## How I used AI
 
-**My part:** I chose the theme, gave Claude Code a detailed project plan, set the pace from step to step, decided when to release, and approved the pull requests. I've read through the code. The next part, closing balances, is mine to write.
+**My part:** I came up with the idea, chose the theme, gave Claude Code a detailed project plan, set the pace from step to step, decided when to release, and approved the pull requests. I've read through the code. The next part, closing balances, is mine to write.
 
 **Claude Code's part:** it wrote all of the code, tests and documentation so far, and ran the checks. Its commits list it as a co-author.
 
