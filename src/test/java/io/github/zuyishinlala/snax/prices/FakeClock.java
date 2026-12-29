@@ -6,11 +6,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 
-class FakeClock extends Clock {
+public class FakeClock extends Clock {
 
 	private volatile Instant now = Instant.EPOCH;
 
-	void pass(Duration time) {
+	public void pass(Duration time) {
 		now = now.plus(time);
 	}
 
