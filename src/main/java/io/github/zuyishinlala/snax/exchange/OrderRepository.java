@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import io.github.zuyishinlala.snax.engine.Side;
 import io.github.zuyishinlala.snax.engine.Snack;
 import io.github.zuyishinlala.snax.engine.Trade;
+import io.github.zuyishinlala.snax.messages.TradeMessage;
 
 @Repository
 class OrderRepository {
@@ -86,10 +87,17 @@ class OrderRepository {
 				""").param("id", orderId).query(OrderView.Fill.class).list();
 	}
 
-	void recordTrade(Snack snack, Trade trade, LocalDate today) {
-		jdbc.sql("""
-				insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity, trade_day, settles_on)
-				values (:snack, :buy, :sell, :price, :quantity, :today, :tomorrow)
+	TradeMessage recordTrade(Snack snack, Trade trade, LocalDate today) {
+		TradeMessage message = jdbc.sql("""
+				with trade as (
+				    insert into trades (snack, buy_order_id, sell_order_id, price_in_cents, quantity, trade_day)
+				    values (:snack, :buy, :sell, :price, :quantity, :today)
+				    returning *)
+				select trade.id as trade_id, trade.snack, buy.trader_id as buyer_id, sell.trader_id as seller_id,
+				       trade.price_in_cents, trade.quantity, trade.trade_day
+				from trade
+				join orders buy on buy.id = trade.buy_order_id
+				join orders sell on sell.id = trade.sell_order_id
 				""")
 			.param("snack", snack.name())
 			.param("buy", trade.buyOrderId())
@@ -97,8 +105,8 @@ class OrderRepository {
 			.param("price", trade.priceInCents())
 			.param("quantity", trade.quantity())
 			.param("today", today)
-			.param("tomorrow", today.plusDays(1))
-			.update();
+			.query(TradeMessage.class)
+			.single();
 		jdbc.sql("""
 				update orders
 				set remaining = remaining - :quantity,
@@ -109,6 +117,7 @@ class OrderRepository {
 			.param("buy", trade.buyOrderId())
 			.param("sell", trade.sellOrderId())
 			.update();
+		return message;
 	}
 
 	void cancel(long orderId) {

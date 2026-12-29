@@ -16,8 +16,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.zuyishinlala.snax.ledger.Ledger;
 import io.github.zuyishinlala.snax.ledger.Ledger.Posting;
 import io.github.zuyishinlala.snax.market.MarketClock;
-import io.github.zuyishinlala.snax.tax.TaxLots;
-import io.github.zuyishinlala.snax.tax.TaxLots.SettledTrade;
+import io.github.zuyishinlala.snax.messages.Outbox;
+import io.github.zuyishinlala.snax.messages.Topics;
+import io.github.zuyishinlala.snax.messages.TradeMessage;
 
 @Service
 public class Settlement {
@@ -34,24 +35,42 @@ public class Settlement {
 
 	private final Ledger ledger;
 
-	private final TaxLots lots;
+	private final Outbox outbox;
 
-	Settlement(JdbcClient jdbc, TransactionTemplate transaction, MarketClock clock, Ledger ledger,
-			TaxLots lots) {
+	Settlement(JdbcClient jdbc, TransactionTemplate transaction, MarketClock clock, Ledger ledger, Outbox outbox) {
 		this.jdbc = jdbc;
 		this.transaction = transaction;
 		this.clock = clock;
 		this.ledger = ledger;
-		this.lots = lots;
+		this.outbox = outbox;
+	}
+
+	/** Does nothing if this trade is already scheduled, so a repeated message is harmless. */
+	public void schedule(TradeMessage trade) {
+		jdbc.sql("""
+				insert into settlements (trade_id, snack, buyer_id, seller_id, price_in_cents, quantity, trade_day,
+				                         settles_on)
+				values (:trade, :snack, :buyer, :seller, :price, :quantity, :day, :nextDay)
+				on conflict (trade_id) do nothing
+				""")
+			.param("trade", trade.tradeId())
+			.param("snack", trade.snack())
+			.param("buyer", trade.buyerId())
+			.param("seller", trade.sellerId())
+			.param("price", trade.priceInCents())
+			.param("quantity", trade.quantity())
+			.param("day", trade.tradeDay())
+			.param("nextDay", trade.tradeDay().plusDays(1))
+			.update();
 	}
 
 	/** Settles each due trade in its own transaction, so stopping halfway leaves the rest for the next run. */
 	public void settleDue() {
 		LocalDate today = clock.today();
 		List<Long> due = jdbc.sql("""
-				select id from trades
-				where settlement = 'PENDING' and settles_on <= :today
-				order by settles_on, id
+				select trade_id from settlements
+				where status = 'PENDING' and settles_on <= :today
+				order by settles_on, trade_id
 				""").param("today", today).query(Long.class).list();
 		for (long tradeId : due) {
 			try {
@@ -67,62 +86,63 @@ public class Settlement {
 	}
 
 	private void settle(long tradeId, LocalDate today) {
-		Optional<DueTrade> locked = lockIfStillDue(tradeId, today);
+		Optional<TradeMessage> locked = lockIfStillDue(tradeId, today);
 		if (locked.isEmpty()) {
 			return;
 		}
-		DueTrade trade = locked.get();
+		TradeMessage trade = locked.get();
+		TradeAccounts accounts = accountsFor(trade);
 		long cost = Math.multiplyExact(trade.priceInCents(), trade.quantity());
 
-		Map<Long, Long> balances = ledger.lockAndGetBalances(List.of(trade.buyerCash(), trade.sellerShares()));
-		if (balances.get(trade.buyerCash()) < cost || balances.get(trade.sellerShares()) < trade.quantity()) {
+		Map<Long, Long> balances = ledger.lockAndGetBalances(List.of(accounts.buyerCash(), accounts.sellerShares()));
+		if (balances.get(accounts.buyerCash()) < cost || balances.get(accounts.sellerShares()) < trade.quantity()) {
 			postpone(tradeId, today);
 			return;
 		}
 
-		ledger.recordTrade(today, trade.describe(), tradeId, List.of(
-				new Posting(trade.buyerCash(), -cost),
-				new Posting(trade.sellerCash(), cost),
-				new Posting(trade.sellerShares(), -trade.quantity()),
-				new Posting(trade.buyerShares(), trade.quantity())));
-		lots.record(new SettledTrade(tradeId, trade.snack(), trade.buyerId(), trade.sellerId(), trade.priceInCents(),
-				trade.quantity(), trade.tradeDay()));
-		jdbc.sql("update trades set settlement = 'SETTLED' where id = :id").param("id", tradeId).update();
+		String description = "Trade of %d %s at %d cents".formatted(trade.quantity(), trade.snack(), trade.priceInCents());
+		ledger.recordTrade(today, description, tradeId, List.of(
+				new Posting(accounts.buyerCash(), -cost),
+				new Posting(accounts.sellerCash(), cost),
+				new Posting(accounts.sellerShares(), -trade.quantity()),
+				new Posting(accounts.buyerShares(), trade.quantity())));
+		jdbc.sql("update settlements set status = 'SETTLED' where trade_id = :id").param("id", tradeId).update();
+		outbox.add(Topics.SETTLED_TRADES, trade);
 	}
 
 	/** Skips a trade that another settlement run is working on or has finished. */
-	private Optional<DueTrade> lockIfStillDue(long tradeId, LocalDate today) {
-		boolean mine = jdbc.sql("""
-				select id from trades
-				where id = :id and settlement = 'PENDING' and settles_on <= :today
+	private Optional<TradeMessage> lockIfStillDue(long tradeId, LocalDate today) {
+		return jdbc.sql("""
+				select trade_id, snack, buyer_id, seller_id, price_in_cents, quantity, trade_day
+				from settlements
+				where trade_id = :id and status = 'PENDING' and settles_on <= :today
 				for update skip locked
-				""").param("id", tradeId).param("today", today).query(Long.class).optional().isPresent();
-		if (!mine) {
-			return Optional.empty();
-		}
-		return Optional.of(jdbc.sql("""
-				select t.snack, t.price_in_cents, t.quantity, t.trade_day,
-				       buy.trader_id as buyer_id, sell.trader_id as seller_id,
-				       buyer_cash.id as buyer_cash, seller_cash.id as seller_cash,
-				       buyer_shares.id as buyer_shares, seller_shares.id as seller_shares
-				from trades t
-				join orders buy on buy.id = t.buy_order_id
-				join orders sell on sell.id = t.sell_order_id
-				join accounts buyer_cash on buyer_cash.trader_id = buy.trader_id and buyer_cash.asset = 'CASH'
-				join accounts seller_cash on seller_cash.trader_id = sell.trader_id and seller_cash.asset = 'CASH'
-				join accounts buyer_shares on buyer_shares.trader_id = buy.trader_id and buyer_shares.asset = t.snack
-				join accounts seller_shares on seller_shares.trader_id = sell.trader_id and seller_shares.asset = t.snack
-				where t.id = :id
-				""").param("id", tradeId).query(DueTrade.class).single());
+				""").param("id", tradeId).param("today", today).query(TradeMessage.class).optional();
+	}
+
+	private TradeAccounts accountsFor(TradeMessage trade) {
+		return jdbc.sql("""
+				select max(id) filter (where trader_id = :buyer and asset = 'CASH')   as buyer_cash,
+				       max(id) filter (where trader_id = :seller and asset = 'CASH')  as seller_cash,
+				       max(id) filter (where trader_id = :buyer and asset = :snack)   as buyer_shares,
+				       max(id) filter (where trader_id = :seller and asset = :snack)  as seller_shares
+				from accounts
+				where trader_id in (:buyer, :seller)
+				""")
+			.param("buyer", trade.buyerId())
+			.param("seller", trade.sellerId())
+			.param("snack", trade.snack())
+			.query(TradeAccounts.class)
+			.single();
 	}
 
 	private void postpone(long tradeId, LocalDate today) {
 		jdbc.sql("""
-				update trades
-				set settlement_failures = settlement_failures + 1,
-				    settles_on          = :tomorrow,
-				    settlement          = case when settlement_failures >= :retries then 'CANCELLED' else settlement end
-				where id = :id
+				update settlements
+				set failures   = failures + 1,
+				    settles_on = :tomorrow,
+				    status     = case when failures >= :retries then 'CANCELLED' else status end
+				where trade_id = :id
 				""")
 			.param("tomorrow", today.plusDays(1))
 			.param("retries", RETRY_DAYS)
@@ -130,13 +150,7 @@ public class Settlement {
 			.update();
 	}
 
-	private record DueTrade(String snack, long priceInCents, long quantity, LocalDate tradeDay, long buyerId,
-			long sellerId, long buyerCash, long sellerCash, long buyerShares, long sellerShares) {
-
-		String describe() {
-			return "Trade of %d %s at %d cents".formatted(quantity, snack, priceInCents);
-		}
-
+	private record TradeAccounts(long buyerCash, long sellerCash, long buyerShares, long sellerShares) {
 	}
 
 }

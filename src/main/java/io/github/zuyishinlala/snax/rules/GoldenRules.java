@@ -31,8 +31,10 @@ public class GoldenRules {
 				    group by a.id having sum(p.amount) < 0) overdrawn
 				""");
 		VIOLATIONS.put("Trades settled without a ledger entry, or the other way round", """
-				select count(*) from trades t left join ledger_entries e on e.trade_id = t.id
-				where (t.settlement = 'SETTLED') <> (e.id is not null)
+				select count(*) from trades t
+				left join settlements s on s.trade_id = t.id
+				left join ledger_entries e on e.trade_id = t.id
+				where coalesce(s.status = 'SETTLED', false) <> (e.id is not null)
 				""");
 		VIOLATIONS.put("Trades settled for the wrong amounts", """
 				select count(*) from trades t
@@ -46,8 +48,11 @@ public class GoldenRules {
 		VIOLATIONS.put("Tax lots that don't add up to the shares owned", """
 				select count(*) from (
 				    select a.trader_id, a.asset, sum(p.amount) as shares
-				    from accounts a join postings p on p.account_id = a.id
+				    from accounts a
+				    join postings p on p.account_id = a.id
+				    join ledger_entries e on e.id = p.entry_id
 				    where a.trader_id is not null and a.asset <> 'CASH'
+				      and (e.trade_id is null or exists (select 1 from trades_in_lots l where l.trade_id = e.trade_id))
 				    group by a.trader_id, a.asset) owned
 				full join (
 				    select trader_id, snack, sum(remaining) as shares from tax_lots group by trader_id, snack) lots
@@ -76,6 +81,19 @@ public class GoldenRules {
 				""");
 	}
 
+	private static final Map<String, String> IN_TRANSIT = new LinkedHashMap<>();
+
+	static {
+		IN_TRANSIT.put("Messages waiting in the outbox", "select count(*) from outbox where sent_at is null");
+		IN_TRANSIT.put("Trades settlement hasn't heard about", """
+				select count(*) from trades t where not exists (select 1 from settlements s where s.trade_id = t.id)
+				""");
+		IN_TRANSIT.put("Settled trades without tax lots", """
+				select count(*) from settlements s
+				where s.status = 'SETTLED' and not exists (select 1 from trades_in_lots l where l.trade_id = s.trade_id)
+				""");
+	}
+
 	private final JdbcClient jdbc;
 
 	GoldenRules(JdbcClient jdbc) {
@@ -84,11 +102,20 @@ public class GoldenRules {
 
 	/** Problem to number of rows. Empty means every rule holds. */
 	public Map<String, Long> violations() {
+		return nonZero(VIOLATIONS);
+	}
+
+	/** Work that is on its way between two parts of the app. This is normal while bots trade and empties when they stop. */
+	public Map<String, Long> inTransit() {
+		return nonZero(IN_TRANSIT);
+	}
+
+	private Map<String, Long> nonZero(Map<String, String> queries) {
 		Map<String, Long> found = new LinkedHashMap<>();
-		VIOLATIONS.forEach((problem, sql) -> {
+		queries.forEach((name, sql) -> {
 			long rows = jdbc.sql(sql).query(Long.class).single();
 			if (rows > 0) {
-				found.put(problem, rows);
+				found.put(name, rows);
 			}
 		});
 		return found;

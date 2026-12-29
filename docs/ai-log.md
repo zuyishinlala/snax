@@ -68,3 +68,22 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - On 150 random trades over several years, the Java report and the SQL report agreed for every trader and year.
 - Each trader's lots add up to the shares in the ledger. This is now one of the checks at `/api/golden-rules`.
 - Over 500 market days, Flipper only had short-term results and Hoarder only long-term ones.
+
+## Step 5: Kafka
+
+**Written by Claude Code:** the outbox, the sender, both listeners, the dead-letter topics and the tests.
+
+**Problems found on the way:**
+
+- After the app was killed, Kafka held on to its messages for 45 seconds before giving them to a running copy. It now waits 10.
+- Each message that could never work made the listener fetch the good ones behind it again. It now carries on with the ones it has.
+- On a database from before tax lots existed, the golden-rule check reported problems that weren't there. `UpgradeTest` failed because of it, and passes now that the tables record which trades are in the lots.
+- With PostgreSQL already running, Spring Boot didn't start Kafka. It now starts whatever is missing.
+
+**A trade-off:** a simulated day now waits for Kafka, so two tax lot tests do less. The random one makes 100 trades instead of 150, and Flipper and Hoarder trade every fifth day instead of every second.
+
+**How it was checked, by Claude Code:**
+
+- About 180 messages were read a second time by each listener. No row changed in the ledger, the settlements or the tax lots.
+- A broken message went to the dead-letter topic, and the message after it still worked.
+- In a real run with bots, Kafka was paused for 8 seconds. Another 48 trades went through and waited in the outbox. They were sent within about a second of Kafka coming back, and every golden rule held.

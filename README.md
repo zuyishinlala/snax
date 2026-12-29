@@ -10,7 +10,7 @@ You need Java 25 and Docker.
 ./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true
 ```
 
-This starts PostgreSQL, the exchange and five bots. A market day lasts ten seconds. Then try:
+This starts PostgreSQL, Kafka, the exchange and five bots. A market day lasts ten seconds. Then try:
 
 ```bash
 curl localhost:8080/api/golden-rules
@@ -28,14 +28,20 @@ flowchart LR
         Lock --> Book[Order book in memory]
         Lock --> Tx[One database transaction]
     end
-    Tx --> DB[(PostgreSQL:<br/>orders, trades, ledger, tax lots)]
+    Tx -->|order, trades and messages together| DB[(PostgreSQL)]
+    DB -->|outbox| Kafka
+    Kafka -->|trades| Settlement
     Clock[Market clock] -->|next day| Settlement
-    Settlement -->|cash, shares and lots together| DB
+    Settlement -->|cash and shares together| DB
+    Kafka -->|settled trades| Lots[Tax lots]
+    Lots --> DB
     DB -->|open orders after a restart| Book
     Rules[Golden rule checks] --> DB
 ```
 
 An order is matched in memory and saved in one transaction while its snack's lock is held. If saving fails, that order book is thrown away and rebuilt from the database.
+
+Settlement and tax lots hear about trades through Kafka. Each message is first saved in an outbox table, in the same transaction as the trade it describes, so a crash can't keep one and lose the other. A message can arrive twice, so each listener records the trades it has handled and skips repeats. A message that can never work goes to a dead-letter topic.
 
 ## The golden rules
 
@@ -45,7 +51,7 @@ An order is matched in memory and saved in one transaction while its snack's loc
 4. No order fills at a worse price than its limit.
 5. Sending the same request twice has the same effect as sending it once.
 
-The tests check these after random orders from many threads, after a database failure in the middle of an order, and after the app is killed partway through settlement and restarted. A running exchange checks itself at `/api/golden-rules`.
+The tests check these after random orders from many threads, after a database failure in the middle of an order, after the app is killed partway through settlement and restarted, and after every Kafka message is read a second time. A running exchange checks itself at `/api/golden-rules`.
 
 ## The bots
 
@@ -77,6 +83,7 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 
 - **One copy of the app only.** The order books live in memory, so a second copy would match against different books.
 - **Balances get slower with age.** Each one adds up every posting on the account. A closing balance per day would fix that.
+- **Kafka is more than this app needs.** One app with one database could do the same work from a table. It's here because I wanted to handle repeated and late messages properly.
 - **Traders can trade with themselves.** Real exchanges block that.
 
 ## How I used AI

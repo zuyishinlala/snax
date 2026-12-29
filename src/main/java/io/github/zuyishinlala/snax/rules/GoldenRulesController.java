@@ -17,10 +17,10 @@ class GoldenRulesController {
 	@GetMapping("/api/golden-rules")
 	Report check() {
 		Map<String, Long> violations = rules.violations();
-		return new Report(violations.isEmpty(), violations);
+		return new Report(violations.isEmpty(), violations, rules.inTransit());
 	}
 
-	record Report(boolean allHold, Map<String, Long> violations) {
+	record Report(boolean allHold, Map<String, Long> violations, Map<String, Long> inTransit) {
 	}
 
 }

@@ -2,8 +2,11 @@ package io.github.zuyishinlala.snax;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import io.github.zuyishinlala.snax.bots.ExchangeClient;
@@ -20,7 +24,8 @@ import io.github.zuyishinlala.snax.ledger.OpeningBalances;
 import io.github.zuyishinlala.snax.rules.GoldenRules;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "snax.market.running=false")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
+		"snax.market.running=false", "snax.outbox.pause=20ms" })
 public abstract class IntegrationTest {
 
 	protected static final LocalDate FIRST_DAY = LocalDate.of(2026, 1, 1);
@@ -50,13 +55,26 @@ public abstract class IntegrationTest {
 	void startEmpty(@LocalServerPort int port) {
 		url = "http://localhost:" + port;
 		client = new ExchangeClient(url);
-		jdbc.sql("truncate traders restart identity cascade").update();
+		emptyTables();
 		jdbc.sql("insert into accounts (asset) select unnest(array[:assets])").param("assets", ASSETS).update();
 		jdbc.sql("update market_day set today = :day").param("day", FIRST_DAY).update();
 		for (String trader : List.of("ana", "ben", "cy", "double-dipper", "picky-eater", "butterfingers")) {
 			open(trader, 1_000_000, 1_000);
 		}
 		exchange.reloadBooks();
+	}
+
+	/** The last test's messages may still be arriving, and PostgreSQL can pick this truncate as the one to cancel. */
+	private void emptyTables() {
+		waitUntil("the tables to be emptied", () -> {
+			try {
+				jdbc.sql("truncate traders, outbox cascade").update();
+				return true;
+			}
+			catch (PessimisticLockingFailureException e) {
+				return false;
+			}
+		});
 	}
 
 	protected long count(String fromAndWhere) {
@@ -66,6 +84,18 @@ public abstract class IntegrationTest {
 	protected void open(String trader, long cashInCents, long sharesOfEachSnack) {
 		jdbc.sql("insert into traders (name) values (:name)").param("name", trader).update();
 		openingBalances.open(trader, cashInCents, sharesOfEachSnack);
+	}
+
+	protected void waitForMessages() {
+		waitUntil("messages to arrive", () -> rules.inTransit().isEmpty());
+	}
+
+	protected static void waitUntil(String what, BooleanSupplier done) {
+		Instant deadline = Instant.now().plusSeconds(30);
+		while (!done.getAsBoolean()) {
+			assertThat(Instant.now()).as("gave up waiting for " + what).isBefore(deadline);
+			LockSupport.parkNanos(5_000_000);
+		}
 	}
 
 	protected void assertGoldenRulesHold() {
