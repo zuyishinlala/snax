@@ -89,7 +89,7 @@ The tests check these after random orders from many threads, after a database fa
 
 The button on the page runs a small one: for 20 seconds the price service fails, nobody reads messages, and a flood of orders arrives.
 
-`scripts/food-fight.sh` breaks things for five minutes while the bots trade: it kills the exchange, freezes PostgreSQL and Kafka, and makes the price service slow. In the last full run it broke 18 things and killed the exchange 9 times during 50,911 orders. Every golden rule held, and no order that a bot was told about went missing. [Results, and what it found](docs/food-fight.md).
+`scripts/food-fight.sh` breaks things for five minutes while the bots trade: it kills the exchange, freezes PostgreSQL and Kafka, and makes the price service slow. In the last full run it broke 23 things and killed the exchange 11 times during 26,795 orders. Every golden rule held, and no order that a bot was told about went missing. [Results, and what it found](docs/food-fight.md).
 
 ## Tax lots
 

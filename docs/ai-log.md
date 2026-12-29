@@ -115,4 +115,5 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - The one-command setup started from an empty database and was healthy 12 seconds later, with the image already built.
 - The page was opened in a browser in light and dark mode and at phone size, with a right and a wrong password.
 - During a Food Fight started from the page, the circuit breaker opened, about 600 messages piled up and the light stayed green. The messages were cleared within seconds.
+- The five-minute Food Fight ran again with bots that sign in: 23 things broken, 11 kills, every golden rule held and no confirmed order was lost.
 - PostgreSQL refused a change to a ledger row. With that protection switched off, a one-cent change turned the light red and broke three of the checks.
