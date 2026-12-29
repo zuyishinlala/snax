@@ -25,7 +25,8 @@ import io.github.zuyishinlala.snax.rules.GoldenRules;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
-		"snax.market.running=false", "snax.outbox.pause=20ms" })
+		"snax.market.running=false", "snax.outbox.pause=20ms", "snax.prices.built-in=false",
+		"snax.prices.url=http://localhost:1" })
 public abstract class IntegrationTest {
 
 	protected static final LocalDate FIRST_DAY = LocalDate.of(2026, 1, 1);

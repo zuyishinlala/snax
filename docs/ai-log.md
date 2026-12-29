@@ -87,3 +87,18 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - About 180 messages were read a second time by each listener. No row changed in the ledger, the settlements or the tax lots.
 - A broken message went to the dead-letter topic, and the message after it still worked.
 - In a real run with bots, Kafka was paused for 8 seconds. Another 48 trades went through and waited in the outbox. They were sent within about a second of Kafka coming back, and every golden rule held.
+
+## Step 6: Food Fight
+
+**Written by Claude Code:** the circuit breaker, the price service, Midnight Snacker, the bots' resending, the Food Fight script and the tests.
+
+**Problems found on the way:**
+
+- The first version of the script reported a 42-second restart that never happened. Its health check could throw away a good answer. The bots' own log showed orders going through after one second.
+- The real five-minute run then showed that the exchange reported itself ready far too late. [Food Fight results](food-fight.md) has the details.
+
+**How it was checked, by Claude Code:**
+
+- The circuit breaker is tested with a fake clock, and with 50 threads arriving at once when only one may pass.
+- In the five-minute run, 18 things were broken and the exchange was killed 9 times. Every golden rule held and no confirmed order was lost.
+- The test for the late "ready" failed before the fix and passes after it.

@@ -29,14 +29,14 @@ class BotRunner {
 	private final Duration pause;
 
 	BotRunner(@Value("${snax.bots.url}") String url, @Value("${snax.bots.pause}") Duration pause) {
-		this.exchange = new ExchangeClient(url);
+		this.exchange = ExchangeClient.thatKeepsTrying(url);
 		this.pause = pause;
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
 	void start() {
 		List.of(new DoubleDipper(new Random()), new PickyEater(new Random()), new Butterfingers(new Random()),
-				new Flipper(new Random()), new Hoarder(new Random()))
+				new Flipper(new Random()), new Hoarder(new Random()), new MidnightSnacker(new Random()))
 			.forEach(bot -> threads.submit(() -> keepActing(bot)));
 	}
 
