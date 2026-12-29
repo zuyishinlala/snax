@@ -1,8 +1,6 @@
 package io.github.zuyishinlala.snax.settlement;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,19 +14,23 @@ class MarketDays {
 
 	private final Settlement settlement;
 
+	private boolean caughtUp;
+
 	MarketDays(MarketClock clock, Settlement settlement) {
 		this.clock = clock;
 		this.settlement = settlement;
 	}
 
-	@EventListener(ApplicationReadyEvent.class)
-	void finishWhatTheLastRunStarted() {
-		settlement.settleDue();
-	}
-
-	@Scheduled(initialDelayString = "${snax.market.day-length}", fixedDelayString = "${snax.market.day-length}")
+	/**
+	 * The first run only finishes what the last app started, so a restart never skips a day. It runs here rather than during
+	 * startup, because the app doesn't report itself ready until its startup work is done.
+	 */
+	@Scheduled(fixedDelayString = "${snax.market.day-length}")
 	void nextDay() {
-		clock.startNextDay();
+		if (caughtUp) {
+			clock.startNextDay();
+		}
+		caughtUp = true;
 		settlement.settleDue();
 	}
 

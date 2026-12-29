@@ -3,6 +3,8 @@ package io.github.zuyishinlala.snax.settlement;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,6 +13,8 @@ import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -37,7 +41,7 @@ class CrashDuringSettlementTest extends IntegrationTest {
 		createTrades();
 		clock.startNextDay();
 
-		Process first = startApp("first");
+		Process first = startApp("first", 0);
 		try {
 			waitUntilApp(first, () -> settled() >= 200);
 		}
@@ -49,8 +53,11 @@ class CrashDuringSettlementTest extends IntegrationTest {
 		assertThat(settledBeforeTheCrash).as("the crash must land halfway").isLessThan(TRADES);
 		assertGoldenRulesHold();
 
-		Process second = startApp("second");
+		int port = freePort();
+		Process second = startApp("second", port);
 		try {
+			waitUntilApp(second, () -> isReady(port));
+			assertThat(settled()).as("it takes orders before it has caught up on settlement").isLessThan(TRADES);
 			waitUntilApp(second, () -> settled() == TRADES);
 		}
 		finally {
@@ -90,10 +97,10 @@ class CrashDuringSettlementTest extends IntegrationTest {
 				""").update();
 	}
 
-	private Process startApp(String name) throws Exception {
+	private Process startApp(String name, int port) throws Exception {
 		File log = Path.of("target", "crash-test-" + name + ".log").toFile();
 		return new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
-				System.getProperty("java.class.path"), SnaxApplication.class.getName(), "--server.port=0",
+				System.getProperty("java.class.path"), SnaxApplication.class.getName(), "--server.port=" + port,
 				"--snax.market.running=true", "--snax.market.day-length=1h", "--snax.prices.built-in=false",
 				"--spring.docker.compose.enabled=false",
 				"--spring.datasource.url=" + postgres.getJdbcUrl(),
@@ -103,6 +110,24 @@ class CrashDuringSettlementTest extends IntegrationTest {
 			.redirectErrorStream(true)
 			.redirectOutput(log)
 			.start();
+	}
+
+	private static int freePort() throws IOException {
+		try (ServerSocket socket = new ServerSocket(0)) {
+			return socket.getLocalPort();
+		}
+	}
+
+	private static boolean isReady(int port) {
+		try {
+			return RestClient.create("http://localhost:" + port)
+				.get()
+				.uri("/actuator/health")
+				.exchange((request, response) -> response.getStatusCode().is2xxSuccessful());
+		}
+		catch (ResourceAccessException e) {
+			return false;
+		}
 	}
 
 	private long settled() {
