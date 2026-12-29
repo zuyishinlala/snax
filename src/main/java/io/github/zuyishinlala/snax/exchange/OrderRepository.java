@@ -80,10 +80,10 @@ class OrderRepository {
 
 	List<OrderView.Fill> findFills(long orderId) {
 		return jdbc.sql("""
-				select id as trade_id, price_in_cents, quantity
-				from trades
-				where buy_order_id = :id or sell_order_id = :id
-				order by id
+				select t.id as trade_id, t.price_in_cents, t.quantity, coalesce(s.status, 'PENDING') as settlement
+				from trades t left join settlements s on s.trade_id = t.id
+				where t.buy_order_id = :id or t.sell_order_id = :id
+				order by t.id
 				""").param("id", orderId).query(OrderView.Fill.class).list();
 	}
 

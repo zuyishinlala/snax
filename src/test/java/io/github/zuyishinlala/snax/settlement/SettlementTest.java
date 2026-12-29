@@ -20,6 +20,7 @@ import io.github.zuyishinlala.snax.bots.PickyEater;
 import io.github.zuyishinlala.snax.engine.Side;
 import io.github.zuyishinlala.snax.engine.Snack;
 import io.github.zuyishinlala.snax.exchange.OrderRequest;
+import io.github.zuyishinlala.snax.exchange.OrderView.SettlementStatus;
 import io.github.zuyishinlala.snax.market.MarketClock;
 
 class SettlementTest extends IntegrationTest {
@@ -39,8 +40,10 @@ class SettlementTest extends IntegrationTest {
 
 		settlement.settleDue();
 		assertThat(ledger.balances("ben")).containsEntry("CASH", 1_000_000L).containsEntry("BOBA", 1_000L);
+		assertThat(settlementOfTheOnlyFill("ben")).isEqualTo(SettlementStatus.PENDING);
 
 		nextDay();
+		assertThat(settlementOfTheOnlyFill("ben")).isEqualTo(SettlementStatus.SETTLED);
 		assertThat(ledger.balances("ben")).containsEntry("CASH", 998_975L).containsEntry("BOBA", 1_005L);
 		assertThat(ledger.balances("ana")).containsEntry("CASH", 1_001_025L).containsEntry("BOBA", 995L);
 		assertGoldenRulesHold();
@@ -90,6 +93,7 @@ class SettlementTest extends IntegrationTest {
 		nextDay();
 
 		assertThat(count("settlements where status = 'CANCELLED'")).isEqualTo(1);
+		assertThat(settlementOfTheOnlyFill("broke")).isEqualTo(SettlementStatus.CANCELLED);
 		assertThat(ledger.balances("broke")).containsEntry("CASH", 1_024L).containsEntry("BOBA", 0L);
 		assertThat(ledger.balances("ana")).containsEntry("CASH", 1_000_000L).containsEntry("BOBA", 1_000L);
 		assertGoldenRulesHold();
@@ -188,6 +192,15 @@ class SettlementTest extends IntegrationTest {
 
 		assertThat(count("settlements where status = 'SETTLED'")).as("seed %d", seed).isPositive();
 		assertThat(rules.violations()).as("seed %d", seed).isEmpty();
+	}
+
+	private SettlementStatus settlementOfTheOnlyFill(String buyer) {
+		long order = jdbc.sql("select o.id from orders o join traders t on t.id = o.trader_id where t.name = :name")
+			.param("name", buyer)
+			.query(Long.class)
+			.single();
+		assertThat(exchange.get(buyer, order).fills()).hasSize(1);
+		return exchange.get(buyer, order).fills().getFirst().settlement();
 	}
 
 	private void trade(String seller, String buyer, long price, long quantity) {
