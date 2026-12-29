@@ -102,3 +102,17 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - The circuit breaker is tested with a fake clock, and with 50 threads arriving at once when only one may pass.
 - In the five-minute run, 18 things were broken and the exchange was killed 9 times. Every golden rule held and no confirmed order was lost.
 - The test for the late "ready" failed before the fix and passes after it.
+
+## Step 7: The page and logins
+
+**Written by Claude Code:** the page, the logins and access rules, the headlines, the Food Fight button, the Docker setup and the tests.
+
+**A mistake while checking:** the first test of the page's red light faked the wrong request, so the light stayed green and proved nothing. The second one changed a real ledger row in a throwaway database.
+
+**How it was checked, by Claude Code:**
+
+- A trader gets their own account and is refused everyone else's, including through odd spellings of the address. Operations can look at every account but can't trade.
+- The one-command setup started from an empty database and was healthy 12 seconds later, with the image already built.
+- The page was opened in a browser in light and dark mode and at phone size, with a right and a wrong password.
+- During a Food Fight started from the page, the circuit breaker opened, about 600 messages piled up and the light stayed green. The messages were cleared within seconds.
+- PostgreSQL refused a change to a ledger row. With that protection switched off, a one-cent change turned the light red and broke three of the checks.

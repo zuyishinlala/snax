@@ -11,6 +11,7 @@ The tables are in `src/main/resources/db/migration/`. Flyway applies them when t
 - A ledger entry must add up to zero for each asset when its transaction commits.
 - Ledger entries and postings can't be changed or deleted.
 - `unique (trade_id)` on `ledger_entries`: a trade can't settle twice.
+- A trader login must belong to a trader, and an operations login must not.
 
 ## The index on open orders
 

@@ -2,32 +2,46 @@
 
 SNAX is a stock exchange where bots trade shares of snacks: BOBA, TACO, RAMEN, MOCHI, NACHO and FRIES. The snacks are a joke, but orders are matched, trades settle the next market day, and a double-entry ledger tracks every cent and every share.
 
+![The SNAX page: a headline, live orders, the latest trades and a leaderboard](docs/page.png)
+
 ## Status
 
-**Working now:** placing and cancelling orders, next-day settlement, the ledger, tax lots with a year-end report, messages through Kafka, and Food Fight, which breaks things on purpose. Every pull request is built and tested on GitHub.
+**Working now:** placing and cancelling orders, next-day settlement, the ledger, tax lots with a year-end report, messages through Kafka, a live page with logins, and Food Fight, which breaks things on purpose. Every pull request is built and tested on GitHub.
 
-**Next:** a page showing the live order book and a bot leaderboard, logins for traders and operations, and a way to start everything with only Docker.
+**Next:** closing balances, so settlement keeps up when orders flood in.
 
 ## Run it
 
-You need Java 25 and Docker.
+You only need Docker.
 
 ```bash
-./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true
+docker compose --profile demo up --build
 ```
 
-This starts PostgreSQL, Kafka, the exchange and six bots. A market day lasts ten seconds. Then try:
+The first build takes a few minutes. Then open [localhost:8080](http://localhost:8080). A market day lasts ten seconds.
+
+Anyone can watch the market. To see more, sign in with the password `snacks`:
+
+| Name | Can do |
+| --- | --- |
+| `operations` | See every account and start a Food Fight. Can't trade. |
+| `flipper`, `hoarder` or any other bot | See and trade on its own account only |
+
+The same logins work from the command line:
 
 ```bash
 curl localhost:8080/api/golden-rules
-curl localhost:8080/api/traders/double-dipper/account
-curl 'localhost:8080/api/traders/flipper/tax-report?year=2026'
+curl -u flipper:snacks localhost:8080/api/traders/flipper/account
+curl -u flipper:snacks 'localhost:8080/api/traders/flipper/tax-report?year=2026'
 ```
+
+To work on the code you also need Java 25. [CLAUDE.md](CLAUDE.md) lists the commands.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
+    Page[Page in React] -->|once a second| API
     Bots -->|orders over HTTP| API
     API --> Lock[One lock per snack]
     subgraph Exchange
@@ -58,7 +72,7 @@ Settlement and tax lots hear about trades through Kafka. Each message is first s
 4. No order fills at a worse price than its limit.
 5. Sending the same request twice has the same effect as sending it once.
 
-The tests check these after random orders from many threads, after a database failure in the middle of an order, after the app is killed partway through settlement and restarted, and after every Kafka message is read a second time. A running exchange checks itself at `/api/golden-rules`.
+The tests check these after random orders from many threads, after a database failure in the middle of an order, after the app is killed partway through settlement and restarted, and after every Kafka message is read a second time. A running exchange checks itself at `/api/golden-rules`, and the light at the top of the page turns red if a rule breaks.
 
 ## The bots
 
@@ -72,6 +86,8 @@ The tests check these after random orders from many threads, after a database fa
 | Midnight Snacker | Goes quiet, then sends 500 orders at once | Load |
 
 ## Food Fight
+
+The button on the page runs a small one: for 20 seconds the price service fails, nobody reads messages, and a flood of orders arrives.
 
 `scripts/food-fight.sh` breaks things for five minutes while the bots trade: it kills the exchange, freezes PostgreSQL and Kafka, and makes the price service slow. In the last full run it broke 18 things and killed the exchange 9 times during 50,911 orders. Every golden rule held, and no order that a bot was told about went missing. [Results, and what it found](docs/food-fight.md).
 
