@@ -105,6 +105,20 @@ class AccessTest extends IntegrationTest {
 	}
 
 	@Test
+	void brokenDatabaseIsNotReportedAsAWrongPassword() throws Exception {
+		browser.send(request("/api/me").build(), BodyHandlers.ofString());
+		jdbc.sql("alter table logins rename to logins_out_of_reach").update();
+		try {
+			assertThat(get("ana", "/api/traders/ana/account").statusCode()).isEqualTo(503);
+			assertThat(signIn("ana", PASSWORD, token())).isEqualTo(503);
+		}
+		finally {
+			jdbc.sql("alter table logins_out_of_reach rename to logins").update();
+		}
+		assertThat(get("ana", "/api/traders/ana/account").statusCode()).isEqualTo(200);
+	}
+
+	@Test
 	void pageSignsInWithACookieAndCannotPostWithoutTheToken() throws Exception {
 		browser.send(request("/api/me").build(), BodyHandlers.ofString());
 		assertThat(signIn("ana", PASSWORD, "wrong token")).isEqualTo(403);
