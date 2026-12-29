@@ -11,6 +11,8 @@ import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.MessageListenerContainer;
 
 import io.github.zuyishinlala.snax.IntegrationTest;
 import io.github.zuyishinlala.snax.bots.DoubleDipper;
@@ -28,6 +30,9 @@ class SettlementTest extends IntegrationTest {
 	@Autowired
 	MarketClock clock;
 
+	@Autowired
+	KafkaListenerEndpointRegistry listeners;
+
 	@Test
 	void cashAndSharesMoveOnTheNextMarketDay() {
 		trade("ana", "ben", 205, 5);
@@ -38,6 +43,26 @@ class SettlementTest extends IntegrationTest {
 		nextDay();
 		assertThat(ledger.balances("ben")).containsEntry("CASH", 998_975L).containsEntry("BOBA", 1_005L);
 		assertThat(ledger.balances("ana")).containsEntry("CASH", 1_001_025L).containsEntry("BOBA", 995L);
+		assertGoldenRulesHold();
+	}
+
+	@Test
+	void tradeHeardAboutAfterItsDayEndedStillSettlesOnTheNextOne() {
+		MessageListenerContainer listener = listeners.getListenerContainer("settlement");
+		listener.stop();
+		try {
+			trade("ana", "ben", 205, 5);
+			clock.startNextDay();
+			settlement.settleDue();
+			assertThat(count("settlements")).isZero();
+		}
+		finally {
+			listener.start();
+		}
+
+		waitUntil("the trade to settle", () -> count("settlements where status = 'SETTLED'") == 1);
+		waitForMessages();
+		assertThat(count("ledger_entries where trade_id is not null and market_day = date '2026-01-02'")).isEqualTo(1);
 		assertGoldenRulesHold();
 	}
 

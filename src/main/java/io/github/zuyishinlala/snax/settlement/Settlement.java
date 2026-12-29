@@ -45,8 +45,12 @@ public class Settlement {
 		this.outbox = outbox;
 	}
 
-	/** Does nothing if this trade is already scheduled, so a repeated message is harmless. */
+	/**
+	 * Does nothing if this trade is already scheduled, so a repeated message is harmless. A trade from the last moments of a
+	 * day can arrive after the next day's settlement has started, so one that is already due settles straight away.
+	 */
 	public void schedule(TradeMessage trade) {
+		LocalDate settlesOn = trade.tradeDay().plusDays(1);
 		jdbc.sql("""
 				insert into settlements (trade_id, snack, buyer_id, seller_id, price_in_cents, quantity, trade_day,
 				                         settles_on)
@@ -60,8 +64,12 @@ public class Settlement {
 			.param("price", trade.priceInCents())
 			.param("quantity", trade.quantity())
 			.param("day", trade.tradeDay())
-			.param("nextDay", trade.tradeDay().plusDays(1))
+			.param("nextDay", settlesOn)
 			.update();
+		LocalDate today = clock.today();
+		if (!settlesOn.isAfter(today)) {
+			settleAlone(trade.tradeId(), today);
+		}
 	}
 
 	/** Settles each due trade in its own transaction, so stopping halfway leaves the rest for the next run. */
@@ -73,15 +81,19 @@ public class Settlement {
 				order by settles_on, trade_id
 				""").param("today", today).query(Long.class).list();
 		for (long tradeId : due) {
-			try {
-				transaction.executeWithoutResult(status -> settle(tradeId, today));
-			}
-			catch (TransactionException | DataAccessResourceFailureException e) {
-				throw e;
-			}
-			catch (RuntimeException e) {
-				log.error("Trade {} could not be settled and stays pending", tradeId, e);
-			}
+			settleAlone(tradeId, today);
+		}
+	}
+
+	private void settleAlone(long tradeId, LocalDate today) {
+		try {
+			transaction.executeWithoutResult(status -> settle(tradeId, today));
+		}
+		catch (TransactionException | DataAccessResourceFailureException e) {
+			throw e;
+		}
+		catch (RuntimeException e) {
+			log.error("Trade {} could not be settled and stays pending", tradeId, e);
 		}
 	}
 
