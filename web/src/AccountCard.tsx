@@ -5,12 +5,12 @@ import { usePolling } from "./usePolling";
 
 export function AccountCard({ trader, year, mine }: { trader: string; year: string; mine: boolean }) {
   const key = `${trader} ${year}`;
-  const { data, isFor } = usePolling(
+  const { data, isFor, failing } = usePolling(
     () => Promise.all([getAccount(trader), getTaxReport(trader, year)]),
     3000,
     key,
   );
-  const [account, tax] = isFor === key && data ? data : [];
+  const [account, tax] = isFor === key && data && !failing ? data : [];
   return (
     <section className="card account">
       <H2 styleAs="h3">{mine ? "Your account" : `Account of ${trader}`}</H2>
@@ -35,7 +35,7 @@ export function AccountCard({ trader, year, mine }: { trader: string; year: stri
         </div>
       </dl>
       <Text styleAs="label" color="secondary">
-        Demo only. Not tax advice.
+        {failing ? "Can't load this account. You may need to sign in again." : "Demo only. Not tax advice."}
       </Text>
     </section>
   );

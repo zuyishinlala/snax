@@ -20,7 +20,7 @@ Both on December 28, 2026, on an Apple M1 Pro. The second is after bots had to s
 | **Golden rules broken** | **0** | **0** |
 | **Confirmed orders that went missing** | **0** | **0** |
 
-These runs test correctness, not speed. The second had fewer orders, most likely because other programs were keeping the computer busy. In its best stretches it took 160 to 180 orders a second, close to the first run.
+These runs test correctness, not speed. The second had about half the orders, and I don't know why. Other programs were keeping the computer busy, but signing in was new too. In its best stretches it took 160 to 180 orders a second, close to the first run.
 
 The last row compares every order number a bot was given with the database, so it would catch an order that the exchange confirmed and then lost.
 

@@ -30,5 +30,6 @@ jobs:
       - run: curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors localhost:8080/actuator/health
       - run: curl --fail --silent --show-error localhost:8080/ | grep '<title>'
       - run: sleep 20 && curl --fail --silent --show-error localhost:8080/api/golden-rules | grep '"allHold":true'
+      - run: curl --fail --silent --show-error localhost:8080/api/floor | grep '"trades":\[{'
       - run: docker compose --profile demo logs app
         if: failure()

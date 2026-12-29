@@ -5,20 +5,23 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.authorization.AuthorityAuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Who can do what. Anyone can watch the market. A trader can use only their own account. Operations can look at every
@@ -37,7 +40,7 @@ class AccessRules {
 
 	@Bean
 	SecurityFilterChain checkEveryRequest(HttpSecurity http) throws Exception {
-		HttpStatusEntryPoint signInFirst = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+		AuthenticationEntryPoint signInFirst = (request, response, e) -> refuse(response, e);
 		http.authorizeHttpRequests(requests -> requests
 			.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 			.requestMatchers(HttpMethod.GET, PAGE).permitAll()
@@ -49,7 +52,7 @@ class AccessRules {
 			.anyRequest().denyAll());
 		http.formLogin(form -> form.loginProcessingUrl("/api/login")
 			.successHandler((request, response, login) -> response.setStatus(HttpStatus.NO_CONTENT.value()))
-			.failureHandler((request, response, e) -> response.setStatus(HttpStatus.UNAUTHORIZED.value())));
+			.failureHandler((request, response, e) -> refuse(response, e)));
 		http.logout(logout -> logout.logoutUrl("/api/logout")
 			.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
 		// Remembering the login in a session saves hashing the password on every request, which is slow on purpose.
@@ -66,6 +69,17 @@ class AccessRules {
 	@Bean
 	PasswordEncoder passwordEncoder() {
 		return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+	}
+
+	/** When the logins can't be read, the password may well be right, so this must not say that it's wrong. */
+	private static void refuse(HttpServletResponse response, AuthenticationException e) {
+		if (e instanceof AuthenticationServiceException) {
+			response.setHeader(HttpHeaders.RETRY_AFTER, "1");
+			response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+		}
+		else {
+			response.setStatus(HttpStatus.UNAUTHORIZED.value());
+		}
 	}
 
 	private static AuthorizationManager<RequestAuthorizationContext> thatTrader() {

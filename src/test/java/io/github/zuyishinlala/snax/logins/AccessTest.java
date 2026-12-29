@@ -93,6 +93,32 @@ class AccessTest extends IntegrationTest {
 	}
 
 	@Test
+	void onlyTheTraderChoosesHowTheirLotsAreSold() throws Exception {
+		assertThat(send("ben", "PUT", "/api/traders/ana/lot-method/HIFO", "").statusCode()).isEqualTo(403);
+		assertThat(send("operations", "PUT", "/api/traders/ana/lot-method/HIFO", "").statusCode()).isEqualTo(403);
+		assertThat(send("ana", "PUT", "/api/traders/ana/lot-method/LUCKY", "").statusCode()).isEqualTo(400);
+		assertThat(count("traders where lot_method <> 'FIFO'")).isZero();
+
+		assertThat(send("ana", "PUT", "/api/traders/ana/lot-method/HIFO", "").statusCode()).isEqualTo(204);
+
+		assertThat(count("traders where lot_method = 'HIFO' and name = 'ana'")).isEqualTo(1);
+	}
+
+	@Test
+	void brokenDatabaseIsNotReportedAsAWrongPassword() throws Exception {
+		browser.send(request("/api/me").build(), BodyHandlers.ofString());
+		jdbc.sql("alter table logins rename to logins_out_of_reach").update();
+		try {
+			assertThat(get("ana", "/api/traders/ana/account").statusCode()).isEqualTo(503);
+			assertThat(signIn("ana", PASSWORD, token())).isEqualTo(503);
+		}
+		finally {
+			jdbc.sql("alter table logins_out_of_reach rename to logins").update();
+		}
+		assertThat(get("ana", "/api/traders/ana/account").statusCode()).isEqualTo(200);
+	}
+
+	@Test
 	void pageSignsInWithACookieAndCannotPostWithoutTheToken() throws Exception {
 		browser.send(request("/api/me").build(), BodyHandlers.ofString());
 		assertThat(signIn("ana", PASSWORD, "wrong token")).isEqualTo(403);
