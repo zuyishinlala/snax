@@ -2,6 +2,12 @@
 
 SNAX is a stock exchange where bots trade shares of snacks: BOBA, TACO, RAMEN, MOCHI, NACHO and FRIES. The snacks are a joke, but orders are matched, trades settle the next market day, and a double-entry ledger tracks every cent and every share.
 
+## Status
+
+**Working now:** placing and cancelling orders, next-day settlement, the ledger, tax lots with a year-end report, messages through Kafka, and Food Fight, which breaks things on purpose. Every pull request is built and tested on GitHub.
+
+**Next:** a page showing the live order book and a bot leaderboard, logins for traders and operations, and a way to start everything with only Docker.
+
 ## Run it
 
 You need Java 25 and Docker.
@@ -75,7 +81,7 @@ Every buy creates a lot with a date and a cost. Every sale uses up lots, either 
 
 ## Benchmarks
 
-I built the matching engine two ways and measured both, in memory, on an Apple M1 Pro:
+The matching engine is built two ways. Both were measured in memory, on an Apple M1 Pro:
 
 | Threads | One lock per snack | One worker thread per snack |
 | --- | --- | --- |
@@ -89,12 +95,14 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 
 - **One copy of the app only.** The order books live in memory, so a second copy would match against different books.
 - **Balances get slower with age.** Each one adds up every posting on the account, so settlement fell behind during the Food Fight. A closing balance per day would fix that.
-- **Kafka is more than this app needs.** One app with one database could do the same work from a table. It's here because I wanted to handle repeated and late messages properly.
+- **Kafka is more than this app needs.** One app with one database could do the same work from a table. It's here to show repeated and late messages being handled properly.
 - **Traders can trade with themselves.** Real exchanges block that.
 
 ## How I used AI
 
-Claude Code wrote the code and tests in this repo, working from a detailed project plan. [The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked.
+Claude Code wrote all of the code, tests and documentation here, and ran the checks. I gave it a detailed project plan, chose the theme and merged each pull request. The plan was for me to write the core parts, such as the order book and the ledger, but I asked Claude Code to write those too.
+
+[The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked. Its commits list it as a co-author.
 
 ---
 
