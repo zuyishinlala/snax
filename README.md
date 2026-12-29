@@ -35,6 +35,14 @@ curl -u flipper:snacks localhost:8080/api/traders/flipper/account
 curl -u flipper:snacks 'localhost:8080/api/traders/flipper/tax-report?year=2026'
 ```
 
+To place an order, send it with an `Idempotency-Key`. Run this twice and you get the same order back, not a second one:
+
+```bash
+curl -u flipper:snacks localhost:8080/api/traders/flipper/orders \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: my-first-order' \
+  -d '{"snack":"BOBA","side":"BUY","type":"LIMIT","limitPriceInCents":1,"quantity":1}'
+```
+
 To work on the code you also need Java 25. [CLAUDE.md](CLAUDE.md) lists the commands.
 
 ## How it fits together
@@ -100,7 +108,7 @@ The button on the page runs a small one: for 20 seconds the price service fails,
 
 ## Tax lots
 
-Every buy creates a lot with a date and a cost. Every sale uses up lots, either oldest first (FIFO) or highest cost first (HIFO), and the year-end report splits the gains into short-term and long-term. The report is worked out twice, in Java and in one SQL query, and the tests check that they agree. It's a demo, not tax advice.
+Every buy creates a lot with a date and a cost. Every sale uses up lots, either oldest first (FIFO) or highest cost first (HIFO). FIFO is the default, and a trader can switch with `PUT /api/traders/{trader}/lot-method/HIFO`. The year-end report splits the gains into short-term and long-term. The report is worked out twice, in Java and in one SQL query, and the tests check that they agree. It's a demo, not tax advice.
 
 ## Benchmarks
 
@@ -112,10 +120,11 @@ The matching engine is built two ways. Both were measured in memory, on an Apple
 | 4 | 3.5 million requests/s | 0.23 million requests/s |
 | 8 | 2.6 million requests/s | 0.28 million requests/s |
 
-SNAX uses the lock. These numbers leave out HTTP and the database, so the whole app is much slower. [How this was measured](docs/benchmarks.md).
+SNAX uses the lock. These numbers leave out HTTP and the database, so the whole app is much slower: 160 to 180 orders a second in the best stretches of a Food Fight. [How this was measured](docs/benchmarks.md).
 
 ## What I'd do differently
 
+- **Orders aren't checked against the account.** A trader can sell shares they don't have. The trade fails at settlement, is tried for three more market days, then is cancelled, and the other side's order still says `FILLED`. Each fill shows whether it settled. A real exchange would set the cash or shares aside when the order arrives.
 - **One copy of the app only.** The order books live in memory, so a second copy would match against different books.
 - **Balances get slower with age.** Each one adds up every posting on the account, so settlement fell behind during the Food Fight. A closing balance per day would fix that.
 - **Kafka is more than this app needs.** One app with one database could do the same work from a table. It's here to show repeated and late messages being handled properly.
@@ -123,11 +132,11 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 
 ## How I used AI
 
-**My part:** I came up with the idea, chose the theme, gave Claude Code a detailed project plan, set the pace from step to step, decided when to release, and approved the pull requests. I've read through the code. The next part, closing balances, is mine to write.
+**My part:** I came up with the idea, chose the theme, gave Claude Code a detailed project plan, set the pace from step to step, and decided what got merged and released. I've read through the code. The next part, closing balances, is mine to write.
 
 **Claude Code's part:** it wrote all of the code, tests and documentation so far, and ran the checks. Its commits list it as a co-author.
 
-**How its work was checked:** by tests and measurements, not by trust. Every golden rule is checked after random orders, crashes and repeated messages. To prove the tests notice mistakes, some were run against code broken on purpose, such as an order book with its lock taken out.
+**How its work was checked:** by tests and measurements, not by trust. Every golden rule is checked after random orders, crashes and repeated messages. To prove the tests notice mistakes, some were run against code broken on purpose, such as an order book with its lock taken out, or rows damaged so that each golden rule has to notice.
 
 [The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked.
 

@@ -1,6 +1,6 @@
 # AI log
 
-What Claude Code did on this project, what I changed or rejected, and how it was checked. Only things that happened.
+What Claude Code did on this project, what I decided, and how it was checked. Only things that happened.
 
 ## Step 0: Setup (December 28, 2026)
 
@@ -117,3 +117,26 @@ What Claude Code did on this project, what I changed or rejected, and how it was
 - During a Food Fight started from the page, the circuit breaker opened, about 600 messages piled up and the light stayed green. The messages were cleared within seconds.
 - The five-minute Food Fight ran again with bots that sign in: 23 things broken, 11 kills, every golden rule held and no confirmed order was lost.
 - PostgreSQL refused a change to a ledger row. With that protection switched off, a one-cent change turned the light red and broke three of the checks.
+
+## A strict review (December 29, 2026)
+
+**My decision:** go through the whole project again before showing it to anyone.
+
+**Written by Claude Code:** the review, the fixes and their tests. A second Claude agent that hadn't seen the earlier work did most of the review, told to read the code as a skeptical bank engineer would.
+
+**Problems it found, now fixed:**
+
+- A trade made in the last moments of a market day settled a day late, because its message arrived after settlement had started. The earlier tests always waited for messages first, so they hid it.
+- The golden rules checked the amounts of a settled trade but not whose accounts they went to. A seller paying the buyer went unnoticed. Now each rule has a test that damages the data and expects that rule to notice.
+- A flood of orders could keep the market day from ending. On a small test database with six orders always in progress, it took 1 to 2 seconds instead of about a millisecond.
+- Once the checks on the page took longer than two seconds, every open page ran them again.
+- Only tests could switch a trader to HIFO.
+- With the database frozen, a trader with the right password was told it was wrong. This one turned up while testing the other fixes.
+
+**Found and not fixed:** orders aren't checked against the trader's cash or shares when they're placed. The README says so.
+
+**How it was checked, by Claude Code:**
+
+- The tests for the first four and the last one failed before the fixes and pass after them.
+- In a 75-second Food Fight, the exchange was killed 4 times during 9,449 orders. Every golden rule held and no confirmed order was lost.
+- In the one-command demo, sending the README's order twice created one order. A request to a frozen database gave up after 30 seconds and worked once the database was back.

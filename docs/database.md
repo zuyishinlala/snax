@@ -9,7 +9,7 @@ The tables are in `src/main/resources/db/migration/`. Flyway applies them when t
 - A limit order must have a price, and a market order must not.
 - An order is `FILLED` exactly when nothing remains.
 - A ledger entry must add up to zero for each asset when its transaction commits.
-- Ledger entries and postings can't be changed or deleted.
+- Ledger entries and postings can't be updated or deleted. Emptying the whole table with `truncate` still works, which the tests rely on.
 - `unique (trade_id)` on `ledger_entries`: a trade can't settle twice.
 - A trader login must belong to a trader, and an operations login must not.
 
