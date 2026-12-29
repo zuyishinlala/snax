@@ -93,6 +93,18 @@ class AccessTest extends IntegrationTest {
 	}
 
 	@Test
+	void onlyTheTraderChoosesHowTheirLotsAreSold() throws Exception {
+		assertThat(send("ben", "PUT", "/api/traders/ana/lot-method/HIFO", "").statusCode()).isEqualTo(403);
+		assertThat(send("operations", "PUT", "/api/traders/ana/lot-method/HIFO", "").statusCode()).isEqualTo(403);
+		assertThat(send("ana", "PUT", "/api/traders/ana/lot-method/LUCKY", "").statusCode()).isEqualTo(400);
+		assertThat(count("traders where lot_method <> 'FIFO'")).isZero();
+
+		assertThat(send("ana", "PUT", "/api/traders/ana/lot-method/HIFO", "").statusCode()).isEqualTo(204);
+
+		assertThat(count("traders where lot_method = 'HIFO' and name = 'ana'")).isEqualTo(1);
+	}
+
+	@Test
 	void pageSignsInWithACookieAndCannotPostWithoutTheToken() throws Exception {
 		browser.send(request("/api/me").build(), BodyHandlers.ofString());
 		assertThat(signIn("ana", PASSWORD, "wrong token")).isEqualTo(403);

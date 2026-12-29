@@ -3,6 +3,7 @@ package io.github.zuyishinlala.snax.tax;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.zuyishinlala.snax.exchange.RequestRejectedException;
+import io.github.zuyishinlala.snax.exchange.RequestRejectedException.Reason;
 import io.github.zuyishinlala.snax.messages.TradeMessage;
 import io.github.zuyishinlala.snax.tax.LotMatcher.LotUse;
 
@@ -54,7 +57,8 @@ public class TaxLots {
 	@Transactional
 	public void chooseMethod(String trader, String method) {
 		if (!methods.containsKey(method)) {
-			throw new IllegalArgumentException("Unknown lot method " + method + ". Choose from " + methods.keySet());
+			throw new RequestRejectedException(Reason.INVALID,
+					"Unknown lot method " + method + ". Choose from " + new TreeSet<>(methods.keySet()));
 		}
 		jdbc.sql("update traders set lot_method = :method where name = :trader")
 			.param("method", method)
