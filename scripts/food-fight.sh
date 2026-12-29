@@ -125,6 +125,8 @@ LOST=$({
 
 if [[ $RULES == *'"allHold":true'* && $RULES == *'"inTransit":{}'* && $LOST == 0 ]]; then
 	echo "Every golden rule holds."
+	kill "$APP_PID" && wait "$APP_PID" 2> /dev/null || true
+	APP_PID=""
 	compose down -v > /dev/null
 else
 	echo "Something broke. The database is still in the snax-food-fight containers, and the logs are in $OUT."
