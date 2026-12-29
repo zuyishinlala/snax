@@ -91,6 +91,8 @@ sleep 5
 kill "$BOTS_PID" && wait "$BOTS_PID" 2> /dev/null || true
 BOTS_PID=""
 log "The bots went home"
+# The exchange reuses its last golden-rules answer for two seconds, so wait for one from after the bots stopped.
+sleep 3
 for _ in $(seq 1 120); do
 	RULES=$(curl -s -m 20 "$APP/api/golden-rules" || true)
 	[[ $RULES == *'"inTransit":{}'* ]] && break
