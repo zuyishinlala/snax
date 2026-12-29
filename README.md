@@ -64,6 +64,13 @@ An order is matched in memory and saved in one transaction while its snack's loc
 
 Settlement and tax lots hear about trades through Kafka. Each message is first saved in an outbox table, in the same transaction as the trade it describes, so a crash can't keep one and lose the other. A message can arrive twice, so each listener records the trades it has handled and skips repeats. A message that can never work goes to a dead-letter topic.
 
+## Where to look first
+
+- [`OrderBook`](src/main/java/io/github/zuyishinlala/snax/engine/OrderBook.java): matching by best price, then by who came first
+- [`Exchange`](src/main/java/io/github/zuyishinlala/snax/exchange/Exchange.java): why the database transaction runs inside the lock
+- [`Settlement`](src/main/java/io/github/zuyishinlala/snax/settlement/Settlement.java): cash and shares move together, once
+- [`CrashDuringSettlementTest`](src/test/java/io/github/zuyishinlala/snax/settlement/CrashDuringSettlementTest.java): kills the app halfway and checks that nothing settles twice
+
 ## The golden rules
 
 1. Every ledger entry balances to zero.
@@ -119,6 +126,8 @@ SNAX uses the lock. These numbers leave out HTTP and the database, so the whole 
 **My part:** I came up with the idea, chose the theme, gave Claude Code a detailed project plan, set the pace from step to step, decided when to release, and approved the pull requests. I've read through the code. The next part, closing balances, is mine to write.
 
 **Claude Code's part:** it wrote all of the code, tests and documentation so far, and ran the checks. Its commits list it as a co-author.
+
+**How its work was checked:** by tests and measurements, not by trust. Every golden rule is checked after random orders, crashes and repeated messages. To prove the tests notice mistakes, some were run against code broken on purpose, such as an order book with its lock taken out.
 
 [The AI log](docs/ai-log.md) says what it wrote at each step, which bugs the tests caught and how each step was checked.
 
