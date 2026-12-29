@@ -14,6 +14,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import io.github.zuyishinlala.snax.foodfight.FoodFightStarted;
 import jakarta.annotation.PreDestroy;
 
 @Component
@@ -28,8 +29,9 @@ class BotRunner {
 
 	private final Duration pause;
 
-	BotRunner(@Value("${snax.bots.url}") String url, @Value("${snax.bots.pause}") Duration pause) {
-		this.exchange = ExchangeClient.thatKeepsTrying(url);
+	BotRunner(@Value("${snax.bots.url}") String url, @Value("${snax.bots.password}") String password,
+			@Value("${snax.bots.pause}") Duration pause) {
+		this.exchange = ExchangeClient.thatKeepsTrying(url, password);
 		this.pause = pause;
 	}
 
@@ -38,6 +40,11 @@ class BotRunner {
 		List.of(new DoubleDipper(new Random()), new PickyEater(new Random()), new Butterfingers(new Random()),
 				new Flipper(new Random()), new Hoarder(new Random()), new MidnightSnacker(new Random()))
 			.forEach(bot -> threads.submit(() -> keepActing(bot)));
+	}
+
+	@EventListener(FoodFightStarted.class)
+	void joinTheFoodFight() {
+		threads.submit(() -> new MidnightSnacker(new Random()).flood(exchange));
 	}
 
 	@PreDestroy

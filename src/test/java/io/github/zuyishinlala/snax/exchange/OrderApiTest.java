@@ -117,7 +117,7 @@ class OrderApiTest extends IntegrationTest {
 		long id = client.place("ana", "s1", OrderRequest.limit(Snack.BOBA, Side.SELL, 205, 5)).order().orElseThrow().id();
 
 		assertThat(client.cancel("ben", id).status()).isEqualTo(404);
-		assertThat(client.place("nobody", "x", OrderRequest.market(Snack.BOBA, Side.BUY, 1)).status()).isEqualTo(404);
+		assertThat(client.place("nobody", "x", OrderRequest.market(Snack.BOBA, Side.BUY, 1)).status()).isEqualTo(401);
 		assertThat(exchange.get("ana", id).status()).isEqualTo(OrderStatus.OPEN);
 	}
 
@@ -125,6 +125,7 @@ class OrderApiTest extends IntegrationTest {
 	void errorsSayWhichFieldIsWrong() {
 		RestTestClient.bindToServer()
 			.baseUrl(url)
+			.defaultHeaders(headers -> headers.setBasicAuth("ana", PASSWORD))
 			.build()
 			.post()
 			.uri("/api/traders/ana/orders")

@@ -2,23 +2,25 @@
 
 `scripts/food-fight.sh` starts the exchange, its database, Kafka, the price service and all six bots, each as a separate program or container. While the bots trade, it breaks things in turn, then checks the golden rules. It only touches containers and programs it started itself.
 
-## The five-minute run
+## The five-minute runs
 
-December 28, 2026, on an Apple M1 Pro.
+Both on December 28, 2026, on an Apple M1 Pro. The second is after bots had to sign in.
 
-| What | How many |
-| --- | --- |
-| Things broken | 18 |
-| Times the exchange was killed | 9 |
-| Orders | 50,911 |
-| Trades | 38,566 |
-| Trades settled | 33,067 |
-| Trades waiting for the next market day | 5,499 |
-| Trades cancelled because someone couldn't pay | 0 |
-| Requests the bots had to send again | 843 |
-| Times the circuit breaker opened | 5 |
-| **Golden rules broken** | **0** |
-| **Confirmed orders that went missing** | **0** |
+| What | Before logins | With logins |
+| --- | --- | --- |
+| Things broken | 18 | 23 |
+| Times the exchange was killed | 9 | 11 |
+| Orders | 50,911 | 26,795 |
+| Trades | 38,566 | 16,861 |
+| Trades settled | 33,067 | 14,910 |
+| Trades waiting for the next market day | 5,499 | 1,951 |
+| Trades cancelled because someone couldn't pay | 0 | 0 |
+| Requests the bots had to send again | 843 | 1,300 |
+| Times the circuit breaker opened | 5 | 7 |
+| **Golden rules broken** | **0** | **0** |
+| **Confirmed orders that went missing** | **0** | **0** |
+
+These runs test correctness, not speed. The second had fewer orders, most likely because other programs were keeping the computer busy. In its best stretches it took 160 to 180 orders a second, close to the first run.
 
 The last row compares every order number a bot was given with the database, so it would catch an order that the exchange confirmed and then lost.
 
@@ -43,9 +45,9 @@ The last row compares every order number a bot was given with the database, so i
 
 ## What it found
 
-**The exchange said "not ready" while it was working.** After a restart, orders were flowing within a second or two, but the health check stayed red for up to 30 seconds more. On startup the exchange settled leftover trades before reporting itself ready, and the pile grew during the fight. A load balancer would have kept customers away from a working exchange. Settlement now catches up after the exchange is ready, and a test checks it. In a 75-second run after the fix, all three restarts took 4 to 7 seconds.
+**The exchange said "not ready" while it was working.** After a restart, orders were flowing within a second or two, but the health check stayed red for up to 30 seconds more. On startup the exchange settled leftover trades before reporting itself ready, and the pile grew during the fight. A load balancer would have kept customers away from a working exchange. Settlement now catches up after the exchange is ready, and a test checks it. In a 75-second run after the fix, all three restarts took 4 to 7 seconds. In the second five-minute run, ten of the eleven took 7 seconds or less and the last took 13.
 
-**Settlement can't keep up with a flood.** A market day was meant to last 5 seconds, but only 19 days passed in the run, because settling each day's trades took longer than that. Nothing was lost, only late. Each trade checks two balances, and a balance adds up every entry the account has ever had. A closing balance per day would fix that.
+**Settlement can't keep up with a flood.** A market day was meant to last 5 seconds, but only 19 days passed in the first run and 14 in the second, because settling each day's trades took longer than that. Nothing was lost, only late. Each trade checks two balances, and a balance adds up every entry the account has ever had. A closing balance per day would fix that.
 
 ## Noticing trouble at 3 a.m.
 

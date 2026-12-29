@@ -21,7 +21,7 @@ public class PickyEater implements Bot {
 
 	@Override
 	public void act(ExchangeClient exchange) {
-		ExchangeClient.Reply reply = exchange.place(name(), orders.requestId(), orders.limit(exchange.prices()));
+		ExchangeClient.Reply reply = exchange.place(name(), orders.requestId(), orders.limit(exchange.news()));
 		if (random.nextInt(10) < 9) {
 			reply.order().ifPresent(order -> exchange.cancel(name(), order.id()));
 		}

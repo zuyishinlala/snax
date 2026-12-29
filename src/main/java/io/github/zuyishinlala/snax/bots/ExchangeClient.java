@@ -1,6 +1,7 @@
 package io.github.zuyishinlala.snax.bots;
 
 import java.io.IOException;
+import java.net.CookieManager;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 
@@ -22,6 +24,7 @@ import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleC
 import io.github.zuyishinlala.snax.engine.Snack;
 import io.github.zuyishinlala.snax.exchange.OrderRequest;
 import io.github.zuyishinlala.snax.exchange.OrderView;
+import io.github.zuyishinlala.snax.prices.Headline;
 
 public class ExchangeClient {
 
@@ -33,26 +36,47 @@ public class ExchangeClient {
 
 	private static final long LONGEST_PAUSE_MILLIS = 2_000;
 
-	private final RestClient http;
+	private final String baseUrl;
+
+	private final String password;
+
+	private final Duration timeout;
 
 	private final int attempts;
 
-	/** Tries everything once. */
-	public ExchangeClient(String baseUrl) {
-		this(RestClient.create(baseUrl), 1);
+	private final RestClient anyone;
+
+	private final Map<String, RestClient> signedIn = new ConcurrentHashMap<>();
+
+	/** Tries everything once. Every trader uses the same password. */
+	public ExchangeClient(String baseUrl, String password) {
+		this(baseUrl, password, Duration.ofSeconds(30), 1);
 	}
 
-	ExchangeClient(RestClient http, int attempts) {
-		this.http = http;
+	private ExchangeClient(String baseUrl, String password, Duration timeout, int attempts) {
+		this.baseUrl = baseUrl;
+		this.password = password;
+		this.timeout = timeout;
 		this.attempts = attempts;
+		this.anyone = newClient().build();
 	}
 
 	/** Resends an order or a cancel that got no answer, for about a minute. The exchange may be restarting. */
-	static ExchangeClient thatKeepsTrying(String baseUrl) {
+	static ExchangeClient thatKeepsTrying(String baseUrl, String password) {
+		return new ExchangeClient(baseUrl, password, Duration.ofSeconds(5), MANY_ATTEMPTS);
+	}
+
+	/** Each trader keeps their own cookies, so the exchange remembers them after the first request. */
+	private RestClient as(String trader) {
+		return signedIn.computeIfAbsent(trader,
+				name -> newClient().defaultHeaders(headers -> headers.setBasicAuth(name, password)).build());
+	}
+
+	private RestClient.Builder newClient() {
 		JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
-				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
-		requests.setReadTimeout(Duration.ofSeconds(5));
-		return new ExchangeClient(RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build(), MANY_ATTEMPTS);
+				HttpClient.newBuilder().cookieHandler(new CookieManager()).connectTimeout(Duration.ofSeconds(1)).build());
+		requests.setReadTimeout(timeout);
+		return RestClient.builder().baseUrl(baseUrl).requestFactory(requests);
 	}
 
 	public Reply place(String trader, String requestId, OrderRequest request) {
@@ -64,25 +88,25 @@ public class ExchangeClient {
 	}
 
 	public Reply cancel(String trader, long orderId) {
-		return keepTrying(() -> http.delete()
+		return keepTrying(() -> as(trader).delete()
 			.uri("/api/traders/{trader}/orders/{id}", trader, orderId)
 			.exchange((request, response) -> reply(response)));
 	}
 
 	public LocalDate today() {
-		return http.get().uri("/api/market").retrieve().body(Market.class).today();
+		return anyone.get().uri("/api/market").retrieve().body(Market.class).today();
 	}
 
 	public List<OpenLot> lots(String trader) {
-		return List.of(http.get().uri("/api/traders/{trader}/lots", trader).retrieve().body(OpenLot[].class));
+		return List.of(as(trader).get().uri("/api/traders/{trader}/lots", trader).retrieve().body(OpenLot[].class));
 	}
 
-	public Map<Snack, Long> prices() {
-		return http.get().uri("/api/prices").retrieve().body(Prices.class).pricesInCents();
+	public News news() {
+		return anyone.get().uri("/api/prices").retrieve().body(News.class);
 	}
 
 	private Reply send(String trader, String requestId, Object body) {
-		Reply reply = keepTrying(() -> http.post()
+		Reply reply = keepTrying(() -> as(trader).post()
 			.uri("/api/traders/{trader}/orders", trader)
 			.header("Idempotency-Key", requestId)
 			.contentType(MediaType.APPLICATION_JSON)
@@ -131,7 +155,8 @@ public class ExchangeClient {
 	private record Market(LocalDate today) {
 	}
 
-	private record Prices(Map<Snack, Long> pricesInCents) {
+	/** The headline is null when there's no news. */
+	public record News(Map<Snack, Long> pricesInCents, Headline headline) {
 	}
 
 	public record OpenLot(Snack snack, LocalDate acquiredOn, long costInCents, long quantity) {

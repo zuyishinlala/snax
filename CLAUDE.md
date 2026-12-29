@@ -8,11 +8,13 @@ Docker must be running for all of these.
 
 | Task | Command |
 | --- | --- |
+| Start everything with only Docker | `docker compose --profile demo up --build` |
 | Start the app, its database and Kafka | `./mvnw spring-boot:run` |
 | Start it with the bots trading | `./mvnw spring-boot:run -Dspring-boot.run.arguments=--snax.bots.enabled=true` |
 | Check that it is up | `curl localhost:8080/actuator/health` |
 | Build and run every test | `./mvnw verify` |
 | The same, faster, in two processes | `./mvnw verify -DforkCount=2` |
+| Work on the page, with the app running | `cd web && npm install && npm run dev` (needs Node 24) |
 | Run one test class | `./mvnw test -Dtest=HealthCheckTest` |
 | Open a database shell | `docker compose exec postgres psql -U snax` |
 | Five minutes of breaking things, then check every rule | `scripts/food-fight.sh` |
@@ -34,11 +36,15 @@ Docker must be running for all of these.
 | `src/main/java/io/github/zuyishinlala/snax/market/` | The market clock |
 | `src/main/java/io/github/zuyishinlala/snax/rules/` | SQL checks for the golden rules, also at `/api/golden-rules` |
 | `src/main/java/io/github/zuyishinlala/snax/prices/` | The outside price service and the circuit breaker around it |
+| `src/main/java/io/github/zuyishinlala/snax/logins/` | Sign-in and who may see what |
+| `src/main/java/io/github/zuyishinlala/snax/floor/` | Everything the page shows, in one call |
+| `src/main/java/io/github/zuyishinlala/snax/foodfight/` | The Food Fight button |
 | `src/main/java/io/github/zuyishinlala/snax/bots/` | The bots. They only use the public API. |
 | `src/main/resources/db/migration/` | Database tables. Never edit a migration that is already on `main`; add a new one. |
 | `src/main/resources/application.properties` | Configuration |
 | `src/test/java/io/github/zuyishinlala/snax/` | Tests |
-| `compose.yaml` | Local PostgreSQL and Kafka |
+| `web/` | The page: React, TypeScript and Salt |
+| `compose.yaml` | Local PostgreSQL and Kafka, and the whole demo |
 | `.github/workflows/build.yml` | Build and tests on GitHub |
 | `scripts/food-fight.sh` | Breaks things on purpose, using its own containers |
 | `docs/` | AI log, benchmarks, database notes and Food Fight results |
@@ -51,6 +57,7 @@ Docker must be running for all of these.
 - Trading dates come from `MarketClock`, never from the computer's clock. Other code that depends on time takes a `Clock`.
 - Test names say what should happen. Random tests print their seed. Replay one with `-Dsnax.seed=<seed>`.
 - Tests that need a database use real PostgreSQL, not an in-memory substitute.
+- A new address in the API is refused until `AccessRules` lists it.
 - Comment only where the code would surprise a reader.
 - Kafka can deliver a message twice. Every listener must give the same result when it does.
 - Keep the PostgreSQL and Kafka versions the same in `compose.yaml` and `TestcontainersConfiguration`.
